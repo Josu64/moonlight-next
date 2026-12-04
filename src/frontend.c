@@ -676,6 +676,13 @@ static int edit_stream_settings(const char *path, struct host_list *saved, int s
     }
 }
 
+static void update_host_footer(ap_list_opts *options, int cursor, void *userdata)
+{
+    (void)userdata;
+    // The final row is Add PC. Only saved PCs have a settings prompt.
+    options->footer_count = cursor < options->item_count - 1 ? 3 : 2;
+}
+
 static int select_saved_host(struct host_list *saved, int selected, bool *open_settings)
 {
     ap_list_item items[HOST_LIMIT + 1] = {0};
@@ -693,7 +700,7 @@ static int select_saved_host(struct host_list *saved, int selected, bool *open_s
     ap_list_opts options = ap_list_default_opts("Moonlight", items, saved->count + 1);
     options.status_bar = &status;
     options.footer = footer;
-    options.footer_count = saved->count > 0 ? SDL_arraysize(footer) : 2;
+    options.footer_update = update_host_footer;
     options.secondary_action_button = saved->count > 0 ? AP_BTN_X : AP_BTN_NONE;
     options.initial_index = selected;
     ap_list_result choice;
