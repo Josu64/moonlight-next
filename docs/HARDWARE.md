@@ -62,6 +62,8 @@ On the same firmware, SDL 2.28.5 reported an unknown battery percentage while th
 
 The tester reviewed the refreshed layout live and reported that pressing **A** to exit the Mouse Mode row reversed the value selected with the D-pad. An on-device simulated input check on the same firmware verified that 0.0.17 preserves both **On** and **Off** when exiting with **A**.
 
+On December 4, 2026, the 0.0.27 USB-staged check on NextUI `39a06de` used the patched Moonlight Embedded `33142e5` input handlers with simulated SDL and evdev events. It counted relative pointer deltas over 20 fixed updates. A stick position that produced 20 pixels at the original speed produced 11 at Medium and 5 at Slow. Fast matched the original at full deflection. A fresh process with a different app label loaded the saved Slow preference, and an invalid file fell back to Medium. The filtered log and menu render are in `build/phase6/mouse-speed/`.
+
 ## NextUI paths
 
 - ADB sees `/mnt/SDCARD` as a symlink to `/mnt/sdcard`, mounted from this unit's firmware data partition. The existing tools directory is `/mnt/SDCARD/Tools/h700`. The intended install path is `/mnt/SDCARD/Tools/h700/Moonlight.pak`.

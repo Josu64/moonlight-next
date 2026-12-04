@@ -18,6 +18,7 @@ fi
 userdata="$USERDATA_PATH/Moonlight"
 umask 077
 export MOONLIGHT_HOSTS="$userdata/hosts.tsv" MOONLIGHT_KEYDIR="$userdata/keys"
+export MOONLIGHT_MOUSE_SPEED_FILE="$userdata/mouse-speed"
 mkdir -p "$MOONLIGHT_KEYDIR"
 MOONLIGHT_LEGACY_HOST=
 MOONLIGHT_LEGACY_LABEL=

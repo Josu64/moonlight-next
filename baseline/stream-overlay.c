@@ -2,19 +2,31 @@
 
 #include <Limelight.h>
 #include <SDL_ttf.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 enum overlay_view { OVERLAY_HIDDEN, OVERLAY_MENU, OVERLAY_KEYBOARD };
-enum menu_item { MENU_CONTINUE, MENU_MOUSE, MENU_KEYBOARD, MENU_END, MENU_COUNT };
+enum menu_item { MENU_CONTINUE, MENU_MOUSE, MENU_MOUSE_SPEED, MENU_KEYBOARD, MENU_END, MENU_COUNT };
 enum prompt_item { PROMPT_BACK, PROMPT_OKAY, PROMPT_CHANGE, PROMPT_COUNT };
 enum { KEY_COLS = 10, KEY_ROWS = 5 };
 
 static const char *const menu_items[MENU_COUNT] = {
-    "Continue", "Mouse Mode", "Keyboard", "End Session",
+    "Continue", "Mouse Mode", "Mouse Speed", "Keyboard", "End Session",
+};
+
+enum mouse_speed { MOUSE_SPEED_SLOW, MOUSE_SPEED_MEDIUM, MOUSE_SPEED_FAST, MOUSE_SPEED_COUNT };
+static const struct {
+    const char *label;
+    int percent;
+} mouse_speeds[MOUSE_SPEED_COUNT] = {
+    [MOUSE_SPEED_SLOW] = { "Slow", 25 },
+    [MOUSE_SPEED_MEDIUM] = { "Medium", 55 },
+    [MOUSE_SPEED_FAST] = { "Fast", 100 },
 };
 
 static const char *const keys[KEY_ROWS][KEY_COLS] = {
@@ -36,19 +48,75 @@ static struct {
     SDL_Renderer *renderer;
     TTF_Font *font, *small_font;
     SDL_Color text, highlight, highlighted_text, background, accent;
-    struct label title, clock, battery, mouse_value, items[KEY_ROWS * KEY_COLS];
+    struct label title, clock, battery, mouse_value, mouse_speed_value, items[KEY_ROWS * KEY_COLS];
     struct { struct label key, caption; } prompts[PROMPT_COUNT];
     Uint64 next_clock_ms, next_battery_ms;
     char clock_text[24];
     const char *last_title;
     enum overlay_view view;
+    enum mouse_speed mouse_speed;
     int selection, column, row, battery_percent, title_max_width;
-    bool mouse, shift, dirty, ttf_started, clock_24h;
+    bool mouse, mouse_speed_dirty, shift, dirty, ttf_started, clock_24h;
 } overlay;
 
 static SDL_Color rgb(unsigned value)
 {
     return (SDL_Color){ value >> 16, value >> 8, value, 255 };
+}
+
+static enum mouse_speed load_mouse_speed(void)
+{
+    const char *path = getenv("MOONLIGHT_MOUSE_SPEED_FILE");
+    if (!path || !*path)
+        return MOUSE_SPEED_MEDIUM;
+    FILE *input = fopen(path, "r");
+    if (!input)
+        return MOUSE_SPEED_MEDIUM;
+    char value[16];
+    bool read = fgets(value, sizeof(value), input) && fgetc(input) == EOF && !ferror(input);
+    fclose(input);
+    if (read) {
+        value[strcspn(value, "\r\n")] = '\0';
+        for (int i = 0; i < MOUSE_SPEED_COUNT; ++i) {
+            if (strcmp(value, mouse_speeds[i].label) == 0)
+                return i;
+        }
+    }
+    return MOUSE_SPEED_MEDIUM;
+}
+
+int stream_overlay_take_mouse_speed(void)
+{
+    if (!overlay.mouse_speed_dirty)
+        return -1;
+    overlay.mouse_speed_dirty = false;
+    return overlay.mouse_speed;
+}
+
+void stream_overlay_save_mouse_speed(int speed)
+{
+    if (speed < 0 || speed >= MOUSE_SPEED_COUNT)
+        return;
+    const char *path = getenv("MOONLIGHT_MOUSE_SPEED_FILE");
+    if (!path || !*path)
+        return;
+
+    char temporary[PATH_MAX];
+    int length = snprintf(temporary, sizeof(temporary), "%s.XXXXXX", path);
+    int fd = length >= 0 && (size_t)length < sizeof(temporary) ? mkstemp(temporary) : -1;
+    if (fd >= 0) {
+        FILE *output = fdopen(fd, "w");
+        if (output) {
+            bool written = fprintf(output, "%s\n", mouse_speeds[speed].label) > 0 &&
+                           fflush(output) == 0 && fsync(fd) == 0;
+            if (fclose(output) == 0 && written && rename(temporary, path) == 0)
+                return;
+        } else {
+            close(fd);
+        }
+        unlink(temporary);
+    }
+    fprintf(stderr, "Could not save Mouse Speed. The selection applies for this stream.\n");
 }
 
 void stream_overlay_init(SDL_Renderer *renderer)
@@ -80,6 +148,7 @@ void stream_overlay_init(SDL_Renderer *renderer)
     overlay.background = rgb(background);
     overlay.accent = rgb(accent);
     overlay.battery_percent = -1;
+    overlay.mouse_speed = load_mouse_speed();
     const char *clock_24h = getenv("MOONLIGHT_OVERLAY_CLOCK_24H");
     overlay.clock_24h = !clock_24h || strcmp(clock_24h, "0") != 0;
 }
@@ -90,6 +159,7 @@ void stream_overlay_destroy(void)
     SDL_DestroyTexture(overlay.clock.texture);
     SDL_DestroyTexture(overlay.battery.texture);
     SDL_DestroyTexture(overlay.mouse_value.texture);
+    SDL_DestroyTexture(overlay.mouse_speed_value.texture);
     for (int i = 0; i < PROMPT_COUNT; ++i) {
         SDL_DestroyTexture(overlay.prompts[i].key.texture);
         SDL_DestroyTexture(overlay.prompts[i].caption.texture);
@@ -108,6 +178,7 @@ void stream_overlay_destroy(void)
 bool stream_overlay_enabled(void) { return overlay.renderer != NULL; }
 bool stream_overlay_visible(void) { return overlay.view != OVERLAY_HIDDEN; }
 bool stream_overlay_mouse_mode(void) { return overlay.mouse; }
+int stream_overlay_mouse_speed_percent(void) { return mouse_speeds[overlay.mouse_speed].percent; }
 bool stream_overlay_needs_redraw(void) { return overlay.dirty; }
 
 static int battery_percent(void)
@@ -243,6 +314,11 @@ bool stream_overlay_navigate(SDL_GameControllerButton button)
     case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
         if (overlay.selection == MENU_MOUSE)
             stream_overlay_toggle_mouse();
+        else if (overlay.selection == MENU_MOUSE_SPEED) {
+            int change = button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT ? 1 : -1;
+            overlay.mouse_speed = (overlay.mouse_speed + change + MOUSE_SPEED_COUNT) % MOUSE_SPEED_COUNT;
+            overlay.mouse_speed_dirty = true;
+        }
         break;
     case SDL_CONTROLLER_BUTTON_B:
         overlay.view = OVERLAY_HIDDEN;
@@ -251,6 +327,7 @@ bool stream_overlay_navigate(SDL_GameControllerButton button)
         switch (overlay.selection) {
         case MENU_CONTINUE:
         case MENU_MOUSE:
+        case MENU_MOUSE_SPEED:
             overlay.view = OVERLAY_HIDDEN;
             break;
         case MENU_KEYBOARD:
@@ -338,12 +415,16 @@ static void draw_menu(int width, int height, int pad)
         int label_width = prepare_label(label, overlay.font, menu_items[i], color);
         SDL_Rect row = { pad, pad + row_step * (i + 1) + pad / 2, width - 2 * pad, row_height };
         int right_pad = pad / 2;
-        if (i == MENU_MOUSE) {
-            if (selected)
+        if (i == MENU_MOUSE || i == MENU_MOUSE_SPEED) {
+            const char *value = i == MENU_MOUSE ? (overlay.mouse ? "On" : "Off") :
+                                mouse_speeds[overlay.mouse_speed].label;
+            char arrows[24];
+            if (selected) {
                 draw_pill(row, overlay.background);
-            const char *value = overlay.mouse ? (selected ? "< On >" : "On") :
-                                                (selected ? "< Off >" : "Off");
-            struct label *value_label = &overlay.mouse_value;
+                snprintf(arrows, sizeof(arrows), "< %s >", value);
+                value = arrows;
+            }
+            struct label *value_label = i == MENU_MOUSE ? &overlay.mouse_value : &overlay.mouse_speed_value;
             int value_w = prepare_label(value_label, overlay.small_font, value, overlay.text);
             draw_label(value_label, (SDL_Rect){ row.x + row.w - right_pad - value_w,
                 row.y, value_w, row.h }, false);
@@ -511,7 +592,8 @@ void stream_overlay_draw(void)
     int footer_y = height - pad - footer_h;
     int okay_w = draw_prompt(PROMPT_OKAY, width - pad, footer_y, footer_h, true);
     draw_prompt(PROMPT_BACK, width - pad - okay_w - pad / 3, footer_y, footer_h, true);
-    if (overlay.view == OVERLAY_MENU && overlay.selection == MENU_MOUSE)
+    if (overlay.view == OVERLAY_MENU &&
+        (overlay.selection == MENU_MOUSE || overlay.selection == MENU_MOUSE_SPEED))
         draw_prompt(PROMPT_CHANGE, pad, footer_y, footer_h, false);
 
     draw_color(previous_color);

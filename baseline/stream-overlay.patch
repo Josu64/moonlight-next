@@ -22,7 +22,7 @@ index 9f05c28..47c7251 100644
    if(X11_FOUND)
      list(APPEND MOONLIGHT_DEFINITIONS HAVE_X11)
 diff --git a/src/input/sdl.c b/src/input/sdl.c
-index acec8a9..bfcacb3 100644
+index acec8a9..68b7b75 100644
 --- a/src/input/sdl.c
 +++ b/src/input/sdl.c
 @@ -19,6 +19,7 @@
@@ -80,7 +80,7 @@ index acec8a9..bfcacb3 100644
  #if !SDL_VERSION_ATLEAST(2, 0, 9)
        if (gamepads[i].haptic_effect_id >= 0) {
          SDL_HapticDestroyEffect(gamepads[i].haptic, gamepads[i].haptic_effect_id);
-@@ -453,6 +477,158 @@ void sdlinput_log_activity(void) {
+@@ -453,6 +477,177 @@ void sdlinput_log_activity(void) {
    printf("Controller events sent: buttons=%lu axes=%lu\n", button_events_sent, axis_events_sent);
  }
  
@@ -214,8 +214,18 @@ index acec8a9..bfcacb3 100644
 +  return value < 0 ? -speed : speed;
 +}
 +
++static short scaled_mouse_step(short step, int percent, int *remainder) {
++  // Carry subpixel movement across ticks so small deflections still move at Slow speed.
++  if (!step || (step < 0 && *remainder > 0) || (step > 0 && *remainder < 0))
++    *remainder = 0;
++  int scaled = step * percent + *remainder;
++  *remainder = scaled % 100;
++  return scaled / 100;
++}
++
 +Uint64 sdlinput_update_mouse(Uint64 now) {
 +  static Uint64 next_tick;
++  static int x_remainder, y_remainder, previous_percent;
 +  if (stream_overlay_mouse_mode() && !stream_overlay_visible()) {
 +    for (int i = 0; i < MAX_GAMEPADS; ++i) {
 +      const GAMEPAD_STATE *pad = &gamepads[i];
@@ -225,21 +235,30 @@ index acec8a9..bfcacb3 100644
 +      short y = mouse_step(pad, SDL_CONTROLLER_AXIS_RIGHTY);
 +      if (!x && !y)
 +        break;
++      int percent = stream_overlay_mouse_speed_percent();
++      if (percent != previous_percent) {
++        x_remainder = y_remainder = 0;
++        previous_percent = percent;
++      }
 +      if (now >= next_tick) {
-+        LiSendMouseMoveEvent(x, y);
++        x = scaled_mouse_step(x, percent, &x_remainder);
++        y = scaled_mouse_step(y, percent, &y_remainder);
++        if (x || y)
++          LiSendMouseMoveEvent(x, y);
 +        next_tick = now + MOUSE_STEP_MS;
 +      }
 +      return next_tick;
 +    }
 +  }
 +  next_tick = 0;
++  x_remainder = y_remainder = 0;
 +  return 0;
 +}
 +
  int sdlinput_handle_event(SDL_Window* window, SDL_Event* event) {
    int button = 0;
    unsigned char touchEventType;
-@@ -556,6 +732,8 @@ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event) {
+@@ -556,6 +751,8 @@ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event) {
      gamepad = get_gamepad(event->caxis.which, false);
      if (!gamepad)
        return SDL_NOTHING;
@@ -248,7 +267,7 @@ index acec8a9..bfcacb3 100644
      switch (event->caxis.axis) {
      case SDL_CONTROLLER_AXIS_LEFTX:
        gamepad->leftStickX = event->caxis.value;
-@@ -588,6 +766,11 @@ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event) {
+@@ -588,6 +785,11 @@ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event) {
        return SDL_NOTHING;
      if (event->cbutton.button >= SDL_arraysize(SDL_TO_LI_BUTTON_MAP))
        return SDL_NOTHING;
