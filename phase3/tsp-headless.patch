@@ -1,0 +1,246 @@
+--- a/src/cedar.c
++++ b/src/cedar.c
+@@ -30,6 +30,8 @@
+     struct cedar_config cfg;
+ };
+ 
++enum { CEDAR_CONFIG_MIRACAST_STREAM = 1 };
++
+ static struct cedar_api api;
+ 
+ static void set_err(char *err, size_t errlen, const char *fmt, ...)
+@@ -45,14 +47,7 @@
+ 
+ static void *open_lib(const char *name)
+ {
+-    char path[128];
+-    void *h;
+-
+-    snprintf(path, sizeof(path), "/usr/lib/%s", name);
+-    h = dlopen(path, RTLD_NOW | RTLD_GLOBAL);
+-    if (h == NULL)
+-        h = dlopen(name, RTLD_NOW | RTLD_GLOBAL);
+-    return h;
++    return dlopen(name, RTLD_NOW | RTLD_GLOBAL);
+ }
+ 
+ #define LOAD_SYM(handle, field, name)                                        \
+@@ -60,7 +55,7 @@
+         *(void **)(&api.field) = dlsym((handle), (name));                    \
+         if (api.field == NULL) {                                             \
+             set_err(err, errlen, "missing symbol %s", (name));               \
+-            return -1;                                                       \
++            goto fail;                                                       \
+         }                                                                    \
+     } while (0)
+ 
+@@ -77,12 +72,12 @@
+     api.vdecoder = open_lib("libvdecoder.so");
+     if (api.vdecoder == NULL) {
+         set_err(err, errlen, "dlopen libvdecoder.so: %s", dlerror());
+-        return -1;
++        goto fail;
+     }
+     api.videoengine = open_lib("libvideoengine.so");
+     if (api.videoengine == NULL) {
+         set_err(err, errlen, "dlopen libvideoengine.so: %s", dlerror());
+-        return -1;
++        goto fail;
+     }
+ 
+     LOAD_SYM(api.vdecoder, create, "CreateVideoDecoder");
+@@ -102,10 +97,22 @@
+      * AddVDPlugin() would dlopen every lib*aw*.so in /usr/lib, including
+      * all audio decoders. Register just the two codecs Moonlight uses.
+      */
+-    api.add_plugin((char *)"/usr/lib/libawh264.so");
+-    api.add_plugin((char *)"/usr/lib/libawh265.so");
++    char *plugin = getenv("CEDARC_H264_PLUGIN");
++    if (plugin == NULL) {
++        set_err(err, errlen, "CEDARC_H264_PLUGIN is required");
++        goto fail;
++    }
++    api.add_plugin(plugin);
+     api.loaded = 1;
+     return 0;
++
++fail:
++    if (api.videoengine != NULL)
++        dlclose(api.videoengine);
++    if (api.vdecoder != NULL)
++        dlclose(api.vdecoder);
++    memset(&api, 0, sizeof(api));
++    return -1;
+ }
+ 
+ struct cedar_decoder *cedar_open(const struct cedar_config *cfg, char *err,
+@@ -144,6 +151,10 @@
+     memset(&vc, 0, sizeof(vc));
+     vc.eOutputPixelFormat = cfg->pixel_format;
+     vc.bNoBFrames = 1;
++    /* This flag bypasses the H.264 output hold in the pinned TrimUI runtime.
++     * Its enum value and VConfig offset are verified against vendor DWARF. */
++    if (cfg->low_delay)
++        vc.commonConfigFlag = CEDAR_CONFIG_MIRACAST_STREAM;
+     vc.bDisable3D = 1;
+     vc.nVbvBufferSize = cfg->vbv_bytes > 0 ? cfg->vbv_bytes : 4 << 20;
+     vc.nAlignStride = 16;
+@@ -240,6 +251,11 @@
+     return api.decode(dec->handle, 0, 0, 0, 0);
+ }
+ 
++int cedar_drain(struct cedar_decoder *dec)
++{
++    return api.decode(dec->handle, 1, 0, 0, 0);
++}
++
+ CedarVideoPicture *cedar_request_picture(struct cedar_decoder *dec)
+ {
+     return api.request_picture(dec->handle, 0);
+--- a/src/cedar.h
++++ b/src/cedar.h
+@@ -16,6 +16,7 @@
+     int rotate;         /* raw nRotateDegree index, 0 disables rotation */
+     int display_hold;   /* pictures the display may keep */
+     int smooth;         /* extra decoder pictures */
++    int low_delay;      /* Verified TrimUI H.264 output policy */
+     int vbv_bytes;      /* compressed stream buffer */
+ };
+ 
+@@ -39,6 +40,7 @@
+ 
+ /* Runs the engine; returns a CEDAR_RESULT_* code. */
+ int cedar_decode(struct cedar_decoder *dec);
++int cedar_drain(struct cedar_decoder *dec);
+ 
+ CedarVideoPicture *cedar_request_picture(struct cedar_decoder *dec);
+ int cedar_return_picture(struct cedar_decoder *dec, CedarVideoPicture *pic);
+--- a/src/cedar_sync.c
++++ b/src/cedar_sync.c
+@@ -82,7 +82,7 @@
+         return r == 0 ? 0 : -1;
+     }
+ 
+-    clock_gettime(CLOCK_MONOTONIC, &ts);
++    clock_gettime(CLOCK_REALTIME, &ts);
+     ts.tv_sec += (time_t)(time_ms / 1000);
+     ts.tv_nsec += (long)(time_ms % 1000) * 1000000L;
+     if (ts.tv_nsec >= 1000000000L) {
+@@ -90,7 +90,7 @@
+         ts.tv_nsec -= 1000000000L;
+     }
+     do
+-        r = sem_clockwait(sem, CLOCK_MONOTONIC, &ts);
++        r = sem_timedwait(sem, &ts);
+     while (r != 0 && errno == EINTR);
+     if (r != 0) {
+         atomic_fetch_add_explicit(&n_timeouts, 1, memory_order_relaxed);
+--- a/tools/tsp-videotest.c
++++ b/tools/tsp-videotest.c
+@@ -275,6 +275,27 @@
+         lag += 27;
+     *luma = v;
+     return lag;
++}
++
++static int dump_nv12(FILE *output, const CedarVideoPicture *pic,
++                     int width, int height)
++{
++    int stride = pic->nLineStride;
++    if (pic->ePixelFormat != CEDAR_PIXEL_NV12 || pic->b10BitPicFlag ||
++        pic->bEnableAfbcFlag || pic->nLbcSize || pic->bFrameErrorFlag ||
++        pic->pData0 == NULL || pic->pData1 == NULL ||
++        pic->nLeftOffset != 0 || pic->nTopOffset != 0 ||
++        pic->nRightOffset != width || pic->nBottomOffset != height ||
++        pic->nWidth != width || pic->nHeight != height || stride < width)
++        return -1;
++
++    for (int row = 0; row < height; ++row)
++        if (fwrite(pic->pData0 + (size_t)row * stride, 1, width, output) != (size_t)width)
++            return -1;
++    for (int row = 0; row < height / 2; ++row)
++        if (fwrite(pic->pData1 + (size_t)row * stride, 1, width, output) != (size_t)width)
++            return -1;
++    return 0;
+ }
+ 
+ static int picture_to_frame(const CedarVideoPicture *p, int color_space,
+@@ -420,6 +441,8 @@
+                   nobuf = 0, nopic = 0, frame_err = 0, first_pic_after = 0;
+     int opt, loop, rc = 0;
+     const char *path;
++    const char *raw_path = getenv("CEDARC_DUMP_NV12");
++    FILE *raw_dump = NULL;
+ 
+     while ((opt = getopt(argc, argv, "c:s:r:l:t:dR:f:C:L:z:k:H:S:o:vXAW:MP:Km:D:N:G:I:B:V1F")) != -1) {
+         switch (opt) {
+@@ -524,6 +547,7 @@
+                         : CEDAR_CODEC_H264;
+     }
+     cfg.fps = pace_fps > 0 ? (int)(pace_fps + 0.5) : 60;
++    cfg.low_delay = cfg.codec == CEDAR_CODEC_H264;
+     if (loops < 1)
+         loops = 1;
+ 
+@@ -633,6 +657,15 @@
+                rot_v1 ? ", display by address" : "");
+     }
+ 
++    if (raw_path != NULL) {
++        raw_dump = fopen(raw_path, "wb");
++        if (raw_dump == NULL) {
++            perror(raw_path);
++            cedar_close(dec);
++            rc = 1;
++            goto out;
++        }
++    }
+     cpu_start = cpu_seconds();
+     rss_start = rss_kib();
+     t_start = now_ns();
+@@ -764,6 +797,13 @@
+                 unsigned long idx =
+                     (unsigned long)((pic->nPts + 8333) / 16667);
+ 
++                if (raw_dump && (idx != pictures ||
++                    dump_nv12(raw_dump, pic, cfg.width, cfg.height) != 0)) {
++                    fprintf(stderr, "NV12 dump failed at output %lu (PTS index %lu)\n",
++                            pictures, idx);
++                    rc = 1;
++                    g_stop = 1;
++                }
+                 pictures++;
+                 if (pic->nPts >= 0 && idx < submitted) {
+                     true_ms[ntrue++] =
+@@ -976,6 +1016,31 @@
+         }
+     }
+ 
++    if (raw_dump && !g_stop && !display && !rot_open) {
++        unsigned long before = pictures;
++        for (int tries = 0; pictures < submitted && tries < 32; ++tries) {
++            CedarVideoPicture *pic;
++            int ret = cedar_drain(dec);
++            if (ret < 0) {
++                ++errors;
++                break;
++            }
++            while ((pic = cedar_request_picture(dec)) != NULL) {
++                unsigned long idx = (unsigned long)((pic->nPts + 8333) / 16667);
++                if (idx != pictures || dump_nv12(raw_dump, pic, cfg.width, cfg.height) != 0)
++                    rc = 1;
++                ++pictures;
++                if (cedar_return_picture(dec, pic) != 0)
++                    rc = 1;
++            }
++            usleep(1000);
++        }
++        if (fclose(raw_dump) != 0 || pictures != submitted)
++            rc = 1;
++        printf("drain: before=%lu after=%lu submitted=%lu\n",
++               before, pictures, submitted);
++    }
++
+     {
+         double wall = (now_ns() - t_start) / 1e9;
+         double cpu = cpu_seconds() - cpu_start;

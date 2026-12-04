@@ -1,0 +1,210 @@
+diff --git a/src/input/sdl.c b/src/input/sdl.c
+index ef66a0c..acec8a9 100644
+--- a/src/input/sdl.c
++++ b/src/input/sdl.c
+@@ -19,6 +19,7 @@
+ 
+ #include "sdl.h"
+ #include "../sdl.h"
++#include "../latency-trace.h"
+ 
+ #include <Limelight.h>
+ 
+@@ -596,7 +597,16 @@ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event) {
+     if ((gamepad->buttons & QUIT_BUTTONS) == QUIT_BUTTONS)
+       return SDL_QUIT_APPLICATION;
+ 
+-    if (LiSendMultiControllerEvent(gamepad->id, activeGamepadMask, gamepad->buttons, gamepad->leftTrigger, gamepad->rightTrigger, gamepad->leftStickX, gamepad->leftStickY, gamepad->rightStickX, gamepad->rightStickY) == 0)
++    uint64_t dispatch_us = 0;
++    if (event->type == SDL_CONTROLLERBUTTONDOWN && latency_trace_enabled())
++      dispatch_us = latency_trace_now();
++    int sent = LiSendMultiControllerEvent(gamepad->id, activeGamepadMask, gamepad->buttons,
++                                         gamepad->leftTrigger, gamepad->rightTrigger, gamepad->leftStickX,
++                                         gamepad->leftStickY, gamepad->rightStickX, gamepad->rightStickY);
++    if (dispatch_us)
++      latency_trace_input(dispatch_us, latency_trace_now(), event->cbutton.button,
++                          event->cbutton.which, event->cbutton.timestamp, sent);
++    if (sent == 0)
+       ++button_events_sent;
+     break;
+   case SDL_CONTROLLERDEVICEADDED:
+@@ -726,4 +736,4 @@ void sdlinput_set_controller_led(unsigned short controller_id, unsigned char r,
+ #if SDL_VERSION_ATLEAST(2, 0, 14)
+   SDL_GameControllerSetLED(state->controller, r, g, b);
+ #endif
+-}
+\ No newline at end of file
++}
+diff --git a/src/sdl.c b/src/sdl.c
+index 5c1200f..0b049da 100644
+--- a/src/sdl.c
++++ b/src/sdl.c
+@@ -22,6 +22,7 @@
+ #define _GNU_SOURCE
+ #include "sdl.h"
+ #include "input/sdl.h"
++#include "latency-trace.h"
+ 
+ #include <dlfcn.h>
+ #include <stdlib.h>
+@@ -40,6 +41,7 @@ static int (SDLCALL *update_nv_texture)(SDL_Texture *, const SDL_Rect *,
+ 
+ static SDL_mutex *mutex;
+ static AVFrame *pending_frame;
++static struct latency_frame pending_trace;
+ struct video_counts {
+   unsigned long incoming, sequence_gaps, decoded, presented, dropped, render_errors;
+   unsigned int received, queue_overflows;
+@@ -142,6 +144,7 @@ void sdl_init(int width, int height, bool fullscreen) {
+     fprintf(stderr, "Couldn't create mutex\n");
+     exit(1);
+   }
++  latency_trace_init();
+ }
+ 
+ void sdl_record_decode_unit(uint32_t sequence) {
+@@ -178,7 +181,7 @@ static void log_video_counts(const char *label, const struct video_counts *start
+          incoming / seconds, decoded / seconds, presented / seconds);
+ }
+ 
+-void sdl_queue_frame(const AVFrame *frame) {
++void sdl_queue_frame(const AVFrame *frame, const struct latency_frame *trace) {
+   SDL_LockMutex(mutex);
+   if (++counts.decoded == 1)
+     printf("Decoded video: %dx%d pixel_format=%d\n", frame->width, frame->height, frame->format);
+@@ -202,6 +205,7 @@ void sdl_queue_frame(const AVFrame *frame) {
+       ++counts.dropped;
+     }
+     pending_frame = next;
++    pending_trace = trace ? *trace : (struct latency_frame){0};
+     if (wake) {
+       SDL_Event event = {0};
+       event.type = SDL_USEREVENT;
+@@ -217,6 +221,7 @@ void sdl_queue_frame(const AVFrame *frame) {
+ 
+ void sdl_loop(void) {
+   SDL_Event event;
++  const bool trace_active = latency_trace_enabled();
+   struct stage_timing upload_timing = {0}, present_timing = {0};
+   const Uint64 frequency = SDL_GetPerformanceFrequency();
+   Uint64 deadline = 0;
+@@ -248,7 +253,11 @@ void sdl_loop(void) {
+     }
+ 
+     Uint64 wake_at = deadline && deadline < next_report ? deadline : next_report;
+-    if (SDL_WaitEventTimeout(&event, (int)(wake_at - now)) != 1)
++    uint64_t wait_begin = trace_active ? latency_trace_now() : 0;
++    int event_ready = SDL_WaitEventTimeout(&event, (int)(wake_at - now));
++    if (trace_active)
++      latency_trace_loop(LATENCY_EVENT_WAIT, wait_begin, latency_trace_now());
++    if (event_ready != 1)
+       continue;
+     switch (sdlinput_handle_event(window, &event)) {
+     case SDL_QUIT_APPLICATION:
+@@ -273,12 +282,14 @@ void sdl_loop(void) {
+         if (event.user.code == SDL_CODE_FRAME) {
+           SDL_LockMutex(mutex);
+           AVFrame *frame = pending_frame;
++          struct latency_frame trace = pending_trace;
+           pending_frame = NULL;
+           SDL_UnlockMutex(mutex);
+ 
+           if (frame) {
+             const bool nv12 = frame->format == AV_PIX_FMT_NV12;
+             SDL_Texture *texture = nv12 ? nv12_texture : bmp;
++            uint64_t trace_render = trace_active ? latency_trace_now() : 0;
+             Uint64 upload_start = SDL_GetPerformanceCounter();
+             int uploaded = nv12
+                ? update_nv_texture(texture, NULL, frame->data[0], frame->linesize[0],
+@@ -286,13 +297,28 @@ void sdl_loop(void) {
+                : SDL_UpdateYUVTexture(texture, NULL, frame->data[0], frame->linesize[0],
+                                       frame->data[1], frame->linesize[1], frame->data[2], frame->linesize[2]);
+             Uint64 upload_end = SDL_GetPerformanceCounter();
++            uint64_t trace_upload = trace_active ? latency_trace_now() : 0;
+             if (uploaded == 0 && SDL_RenderCopy(renderer, texture, NULL, NULL) == 0) {
++              uint64_t trace_present_begin = trace_active ? latency_trace_now() : 0;
+               SDL_RenderPresent(renderer);
+               Uint64 present_end = SDL_GetPerformanceCounter();
++              uint64_t trace_present_end = trace_active ? latency_trace_now() : 0;
++              if (trace_active) {
++                latency_trace_loop(LATENCY_TEXTURE_UPLOAD, trace_render, trace_upload);
++                latency_trace_loop(LATENCY_RENDER_COPY, trace_upload, trace_present_begin);
++                latency_trace_loop(LATENCY_RENDER_PRESENT, trace_present_begin, trace_present_end);
++              }
++              if (trace.trial)
++                latency_trace_present(&trace, trace_render, trace_upload, trace_present_end);
+               record_stage(&upload_timing, upload_end - upload_start, frequency);
+               record_stage(&present_timing, present_end - upload_end, frequency);
+               ++counts.presented;
+             } else {
++              if (trace_active) {
++                latency_trace_loop(LATENCY_TEXTURE_UPLOAD, trace_render, trace_upload);
++                if (uploaded == 0)
++                  latency_trace_loop(LATENCY_RENDER_COPY, trace_upload, latency_trace_now());
++              }
+               ++counts.render_errors;
+               fprintf(stderr, "SDL frame upload/present: %s\n", SDL_GetError());
+             }
+@@ -314,6 +340,7 @@ void sdl_loop(void) {
+ }
+ 
+ void sdl_destroy(void) {
++  latency_trace_close();
+   if (pending_frame) {
+     av_frame_free(&pending_frame);
+     ++counts.dropped;
+diff --git a/src/sdl.h b/src/sdl.h
+index 9fbb922..0239dd4 100644
+--- a/src/sdl.h
++++ b/src/sdl.h
+@@ -40,6 +40,7 @@ void sdl_loop(void);
+ void sdl_destroy(void);
+ bool sdl_cedar_nv12_available(void);
+ void sdl_record_decode_unit(uint32_t sequence);
+-void sdl_queue_frame(const AVFrame *frame);
++struct latency_frame;
++void sdl_queue_frame(const AVFrame *frame, const struct latency_frame *trace);
+ 
+ #endif /* HAVE_SDL */
+diff --git a/src/video/sdl.c b/src/video/sdl.c
+index f4ba2db..9a47a53 100644
+--- a/src/video/sdl.c
++++ b/src/video/sdl.c
+@@ -22,6 +22,7 @@
+ #include "cedar-client.h"
+ 
+ #include "../sdl.h"
++#include "../latency-trace.h"
+ #include "../util.h"
+ 
+ #include <SDL.h>
+@@ -102,6 +103,9 @@ static void sdl_cleanup() {
+ 
+ static int sdl_submit_decode_unit(PDECODE_UNIT decodeUnit) {
+   Uint64 callback_start = SDL_GetPerformanceCounter();
++  struct latency_frame trace = {0};
++  if (cedar && latency_trace_enabled())
++    latency_trace_decode(&trace, decodeUnit);
+   sdl_record_decode_unit((uint32_t)decodeUnit->frameNumber);
+   PLENTRY entry = decodeUnit->bufferList;
+   int length = 0;
+@@ -132,7 +136,9 @@ static int sdl_submit_decode_unit(PDECODE_UNIT decodeUnit) {
+     }
+   }
+   if (hardware_frame) {
+-    sdl_queue_frame(hardware_frame);
++    if (trace.decode_us)
++      latency_trace_picture(&trace, hardware_frame);
++    sdl_queue_frame(hardware_frame, trace.trial ? &trace : NULL);
+   } else {
+     if (!software_ready || (software_needs_idr && decodeUnit->frameType != FRAME_TYPE_IDR))
+       return DR_NEED_IDR;
+@@ -141,7 +147,7 @@ static int sdl_submit_decode_unit(PDECODE_UNIT decodeUnit) {
+     software_needs_idr = false;
+     AVFrame *frame;
+     while ((frame = ffmpeg_get_frame(false)) != NULL)
+-      sdl_queue_frame(frame);
++      sdl_queue_frame(frame, NULL);
+   }
+ 
+   uint64_t elapsed_us = (SDL_GetPerformanceCounter() - callback_start) * 1000000 / callback_frequency;

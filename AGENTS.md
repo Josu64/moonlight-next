@@ -1,0 +1,16 @@
+# Project instructions
+
+Read [DevelopmentPlan.md](DevelopmentPlan.md), [docs/HARDWARE.md](docs/HARDWARE.md), and [docs/ROADMAP.md](docs/ROADMAP.md) before choosing a target ABI, device interface, or milestone.
+
+- Verify API, ioctl, path, and ABI assumptions against the installed firmware and pinned upstream source. Keep device observations distinct from upstream results and hypotheses.
+- Keep device inventory read-only. Use ADB by default, and keep raw diagnostics, credentials, certificates, and device-specific vendor libraries out of Git.
+- Confine development deployment to a verified temporary directory or the Pak directory. Get explicit approval for firmware, bootloader, partition, or system-library changes and for publishing code.
+- Preserve upstream licenses and attribution. Confirm the license and provenance of every dependency before incorporating it.
+- Update the hardware notes, research, and roadmap as experiments establish new evidence. Record the device build, software revisions, and measurement method with each benchmark.
+
+## Hands-on testing
+
+- For any test that needs an operator at the handheld, Windows PC, or phone, prepare the build, scripts, fixtures, and logs first. End the turn with a short checklist of what to have ready before resuming.
+- Wait for explicit confirmation that the operator is ready before starting a stream, a countdown, or any other time-sensitive part of the test. Agreement to try a test means prepare it.
+- During a session, coordinate each recording pass with the operator. Start the next pass once the operator confirms readiness. If the session is paused or moved to another day, use the same preparation and ready handshake.
+- Run unattended checks directly when they only need the handheld and can proceed without an operator. Assume the handheld is available and check ADB. If it disconnects or is unavailable, ask the operator to reconnect it while continuing any work that can run locally.

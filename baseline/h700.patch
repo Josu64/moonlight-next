@@ -1,0 +1,627 @@
+diff --git a/libgamestream/CMakeLists.txt b/libgamestream/CMakeLists.txt
+index 917d036..035bfdb 100644
+--- a/libgamestream/CMakeLists.txt
++++ b/libgamestream/CMakeLists.txt
+@@ -6,8 +6,6 @@ find_package(CURL REQUIRED)
+ find_package(OpenSSL 1.1.0 REQUIRED)
+ find_package(EXPAT REQUIRED)
+ 
+-pkg_check_modules(AVAHI REQUIRED avahi-client)
+-
+ aux_source_directory(./ GAMESTREAM_SRC_LIST)
+ aux_source_directory(../third_party/h264bitstream GAMESTREAM_SRC_LIST)
+ 
+@@ -27,13 +25,13 @@ target_link_libraries(gamestream moonlight-common)
+ set_target_properties(gamestream PROPERTIES SOVERSION ${SO_VERSION} VERSION ${PROJECT_VERSION})
+ set_target_properties(moonlight-common PROPERTIES SOVERSION ${SO_VERSION} VERSION ${PROJECT_VERSION})
+ 
+-target_include_directories(gamestream PRIVATE ../third_party/moonlight-common-c/src ../third_party/h264bitstream ${AVAHI_INCLUDE_DIRS} ${LibUUID_INCLUDE_DIRS})
++target_include_directories(gamestream PRIVATE ../third_party/moonlight-common-c/src ../third_party/h264bitstream ${LibUUID_INCLUDE_DIRS})
+ target_include_directories(moonlight-common
+   PRIVATE
+     ../third_party/moonlight-common-c/nanors
+     ../third_party/moonlight-common-c/nanors/deps/obl
+     ../third_party/moonlight-common-c/enet/include)
+-target_link_libraries(gamestream ${CURL_LIBRARIES} ${OPENSSL_LIBRARIES} ${EXPAT_LIBRARIES} ${AVAHI_LIBRARIES} ${LibUUID_LIBRARIES})
++target_link_libraries(gamestream ${CURL_LIBRARIES} ${OPENSSL_LIBRARIES} ${EXPAT_LIBRARIES} ${LibUUID_LIBRARIES})
+ 
+ target_link_libraries(gamestream ${CMAKE_THREAD_LIBS_INIT} ${CMAKE_DL_LIBS})
+ 
+diff --git a/src/audio/sdl.c b/src/audio/sdl.c
+index 7ebb98b..907c4f5 100644
+--- a/src/audio/sdl.c
++++ b/src/audio/sdl.c
+@@ -30,18 +30,28 @@ static short* pcmBuffer;
+ static int samplesPerFrame;
+ static SDL_AudioDeviceID dev;
+ static int channelCount;
++static unsigned long audio_blocks, audio_failures, queue_failures;
++static unsigned peak_pcm;
++
++static void sdl_renderer_cleanup(void);
+ 
+ static int sdl_renderer_init(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, void* context, int arFlags) {
+   int rc;
+   decoder = opus_multistream_decoder_create(opusConfig->sampleRate, opusConfig->channelCount, opusConfig->streams, opusConfig->coupledStreams, opusConfig->mapping, &rc);
+ 
++  if (!decoder) {
++    fprintf(stderr, "Opus decoder initialization: %s\n", opus_strerror(rc));
++    return -1;
++  }
++  audio_blocks = audio_failures = queue_failures = peak_pcm = 0;
++
+   channelCount = opusConfig->channelCount;
+   samplesPerFrame = opusConfig->samplesPerFrame;
+   pcmBuffer = malloc(sizeof(short) * channelCount * samplesPerFrame);
+-  if (pcmBuffer == NULL)
++  if (pcmBuffer == NULL || SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
++    sdl_renderer_cleanup();
+     return -1;
+-
+-  SDL_InitSubSystem(SDL_INIT_AUDIO);
++  }
+ 
+   SDL_AudioSpec want, have;
+   SDL_zero(want);
+@@ -52,16 +62,18 @@ static int sdl_renderer_init(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURA
+ 
+   dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+   if (dev == 0) {
+-    printf("Failed to open audio: %s\n", SDL_GetError());
++    fprintf(stderr, "Failed to open audio: %s\n", SDL_GetError());
++    sdl_renderer_cleanup();
+     return -1;
+   } else {
++    printf("SDL audio: %s, %d Hz, %u channels, period %u samples\n", SDL_GetCurrentAudioDriver(), have.freq, have.channels, have.samples);
+     SDL_PauseAudioDevice(dev, 0);  // start audio playing.
+   }
+ 
+   return 0;
+ }
+ 
+-static void sdl_renderer_cleanup() {
++static void sdl_renderer_cleanup(void) {
+   if (decoder != NULL) {
+     opus_multistream_decoder_destroy(decoder);
+     decoder = NULL;
+@@ -73,6 +85,8 @@ static void sdl_renderer_cleanup() {
+   }
+ 
+   if (dev != 0) {
++    printf("Audio summary: decoded_blocks=%lu decode_errors=%lu queue_errors=%lu peak_pcm=%u/32768\n",
++           audio_blocks, audio_failures, queue_failures, peak_pcm);
+     SDL_CloseAudioDevice(dev);
+     dev = 0;
+   }
+@@ -81,8 +95,18 @@ static void sdl_renderer_cleanup() {
+ static void sdl_renderer_decode_and_play_sample(char* data, int length) {
+   int decodeLen = opus_multistream_decode(decoder, data, length, pcmBuffer, samplesPerFrame, 0);
+   if (decodeLen > 0) {
+-    SDL_QueueAudio(dev, pcmBuffer, decodeLen * channelCount * sizeof(short));
++    int count = decodeLen * channelCount;
++    ++audio_blocks;
++    for (int index = 0; index < count; ++index) {
++      int sample = pcmBuffer[index];
++      unsigned level = sample < 0 ? -sample : sample;
++      if (level > peak_pcm)
++        peak_pcm = level;
++    }
++    if (SDL_QueueAudio(dev, pcmBuffer, count * sizeof(short)) != 0)
++      ++queue_failures;
+   } else if (decodeLen < 0) {
++    ++audio_failures;
+     printf("Opus error from decode: %d\n", decodeLen);
+   }
+ }
+diff --git a/src/input/sdl.c b/src/input/sdl.c
+index 72a2a3e..ef66a0c 100644
+--- a/src/input/sdl.c
++++ b/src/input/sdl.c
+@@ -446,6 +446,12 @@ void sdlinput_init(char* mappings) {
+   }
+ }
+ 
++static unsigned long axis_events_sent, button_events_sent;
++
++void sdlinput_log_activity(void) {
++  printf("Controller events sent: buttons=%lu axes=%lu\n", button_events_sent, axis_events_sent);
++}
++
+ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event) {
+   int button = 0;
+   unsigned char touchEventType;
+@@ -571,7 +577,8 @@ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event) {
+     default:
+       return SDL_NOTHING;
+     }
+-    LiSendMultiControllerEvent(gamepad->id, activeGamepadMask, gamepad->buttons, gamepad->leftTrigger, gamepad->rightTrigger, gamepad->leftStickX, gamepad->leftStickY, gamepad->rightStickX, gamepad->rightStickY);
++    if (LiSendMultiControllerEvent(gamepad->id, activeGamepadMask, gamepad->buttons, gamepad->leftTrigger, gamepad->rightTrigger, gamepad->leftStickX, gamepad->leftStickY, gamepad->rightStickX, gamepad->rightStickY) == 0)
++      ++axis_events_sent;
+     break;
+   case SDL_CONTROLLERBUTTONDOWN:
+   case SDL_CONTROLLERBUTTONUP:
+@@ -589,7 +596,8 @@ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event) {
+     if ((gamepad->buttons & QUIT_BUTTONS) == QUIT_BUTTONS)
+       return SDL_QUIT_APPLICATION;
+ 
+-    LiSendMultiControllerEvent(gamepad->id, activeGamepadMask, gamepad->buttons, gamepad->leftTrigger, gamepad->rightTrigger, gamepad->leftStickX, gamepad->leftStickY, gamepad->rightStickX, gamepad->rightStickY);
++    if (LiSendMultiControllerEvent(gamepad->id, activeGamepadMask, gamepad->buttons, gamepad->leftTrigger, gamepad->rightTrigger, gamepad->leftStickX, gamepad->leftStickY, gamepad->rightStickX, gamepad->rightStickY) == 0)
++      ++button_events_sent;
+     break;
+   case SDL_CONTROLLERDEVICEADDED:
+     add_gamepad(event->cdevice.which);
+diff --git a/src/input/sdl.h b/src/input/sdl.h
+index ef0abde..95d7c29 100644
+--- a/src/input/sdl.h
++++ b/src/input/sdl.h
+@@ -23,6 +23,7 @@
+ extern int sdl_gamepads;
+ 
+ void sdlinput_init(char* mappings);
++void sdlinput_log_activity(void);
+ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event);
+ void sdlinput_rumble(unsigned short controller_id, unsigned short low_freq_motor, unsigned short high_freq_motor);
+ void sdlinput_rumble_triggers(unsigned short controller_id, unsigned short left_trigger, unsigned short right_trigger);
+diff --git a/src/main.c b/src/main.c
+index 8e9570d..da9455e 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -111,6 +111,10 @@ static void stream(PSERVER_DATA server, PCONFIGURATION config, enum platform sys
+       fprintf(stderr, "Gamestream error: %s\n", gs_error);
+     else
+       fprintf(stderr, "Errorcode starting app: %d\n", ret);
++#ifdef HAVE_SDL
++    if (system == SDL)
++      sdl_destroy();
++#endif
+     exit(-1);
+   }
+ 
+@@ -143,7 +147,32 @@ static void stream(PSERVER_DATA server, PCONFIGURATION config, enum platform sys
+     loop_init();
+ 
+   platform_start(system);
+-  LiStartConnection(&server->serverInfo, &config->stream, &connection_callbacks, platform_get_video(system), platform_get_audio(system, config->audio_device), NULL, drFlags, config->audio_device, 0);
++  DECODER_RENDERER_CALLBACKS *video_callbacks = platform_get_video(system);
++#ifdef HAVE_SDL
++  DECODER_RENDERER_CALLBACKS queued_video;
++  const char *queue_test = getenv("MOONLIGHT_TEST_QUEUED");
++  if (system == SDL && video_callbacks) {
++    if (queue_test && strcmp(queue_test, "1") == 0) {
++      queued_video = *video_callbacks;
++      queued_video.capabilities &= ~CAPABILITY_DIRECT_SUBMIT;
++      video_callbacks = &queued_video;
++    }
++    printf("Video delivery: %s\n",
++           video_callbacks->capabilities & CAPABILITY_DIRECT_SUBMIT ? "direct" : "queued");
++  }
++#endif
++  ret = LiStartConnection(&server->serverInfo, &config->stream, &connection_callbacks, video_callbacks, platform_get_audio(system, config->audio_device), NULL, drFlags, config->audio_device, 0);
++  if (ret != 0) {
++    fprintf(stderr, "Streaming connection failed: %d\n", ret);
++#ifdef HAVE_SDL
++    if (system == SDL)
++      sdl_destroy();
++#endif
++    if (config->quitappafter)
++      gs_quit_app(server);
++    platform_stop(system);
++    exit(EXIT_FAILURE);
++  }
+ 
+   if (IS_EMBEDDED(system)) {
+     if (!config->viewonly)
+@@ -157,7 +186,14 @@ static void stream(PSERVER_DATA server, PCONFIGURATION config, enum platform sys
+     sdl_loop();
+   #endif
+ 
++  uint32_t rtt, variance;
++  if (LiGetEstimatedRttInfo(&rtt, &variance))
++    printf("Network RTT estimate: %u ms (variance %u ms)\n", rtt, variance);
+   LiStopConnection();
++#ifdef HAVE_SDL
++  if (system == SDL)
++    sdl_destroy();
++#endif
+ 
+   if (config->quitappafter) {
+     if (config->debug_level > 0)
+@@ -272,8 +308,9 @@ int main(int argc, char* argv[]) {
+   }
+ 
+   char host_config_file[128];
+-  sprintf(host_config_file, "hosts/%s.conf", config.address);
+-  if (access(host_config_file, R_OK) != -1)
++  int hostname_length = snprintf(host_config_file, sizeof(host_config_file), "hosts/%s.conf", config.address);
++  if (hostname_length > 0 && hostname_length < (int)sizeof(host_config_file) &&
++      access(host_config_file, R_OK) != -1)
+     config_file_parse(host_config_file, &config);
+ 
+   SERVER_DATA server;
+@@ -404,8 +441,9 @@ int main(int argc, char* argv[]) {
+     fflush(stdout);
+     if (gs_pair(&server, &pin[0]) != GS_OK) {
+       fprintf(stderr, "Failed to pair to server: %s\n", gs_error);
++      return EXIT_FAILURE;
+     } else {
+-      printf("Succesfully paired\n");
++      printf("Successfully paired\n");
+     }
+   } else if (strcmp("unpair", config.action) == 0) {
+     if (gs_unpair(&server) != GS_OK) {
+diff --git a/src/sdl.c b/src/sdl.c
+index 25567de..cd30424 100644
+--- a/src/sdl.c
++++ b/src/sdl.c
+@@ -31,22 +31,29 @@ static SDL_Window *window;
+ static SDL_Renderer *renderer;
+ static SDL_Texture *bmp;
+ 
+-SDL_mutex *mutex;
++static SDL_mutex *mutex;
++static AVFrame *pending_frame;
++struct video_counts {
++  unsigned long incoming, sequence_gaps, decoded, presented, dropped, render_errors;
++  unsigned int received, queue_overflows;
++};
+ 
+-int sdlCurrentFrame, sdlNextFrame;
++static struct video_counts counts;
++static uint32_t last_video_sequence;
++static int expected_width, expected_height;
+ 
+ void sdl_init(int width, int height, bool fullscreen) {
+-  sdlCurrentFrame = sdlNextFrame = 0;
+-
+   if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
+     fprintf(stderr, "Could not initialize SDL - %s\n", SDL_GetError());
+     exit(1);
+   }
+ 
++  expected_width = width;
++  expected_height = height;
+   fullscreen_flags = fullscreen?SDL_WINDOW_FULLSCREEN:0;
+-  window = SDL_CreateWindow("Moonlight", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, width, height, SDL_WINDOW_OPENGL | fullscreen_flags);
++  window = SDL_CreateWindow("Moonlight", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, width, height, fullscreen_flags);
+   if(!window) {
+-    fprintf(stderr, "SDL: could not create window - exiting\n");
++    fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
+     exit(1);
+   }
+ 
+@@ -56,6 +63,10 @@ void sdl_init(int width, int height, bool fullscreen) {
+     exit(1);
+   }
+ 
++  SDL_RendererInfo renderer_info;
++  if (SDL_GetRendererInfo(renderer, &renderer_info) == 0)
++    printf("SDL video: %s / %s (%dx%d)\n", SDL_GetCurrentVideoDriver(), renderer_info.name, width, height);
++
+   bmp = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_YV12, SDL_TEXTUREACCESS_STREAMING, width, height);
+   if (!bmp) {
+     fprintf(stderr, "SDL: could not create texture - exiting\n");
+@@ -69,12 +80,109 @@ void sdl_init(int width, int height, bool fullscreen) {
+   }
+ }
+ 
+-void sdl_loop() {
+-  SDL_Event event;
++void sdl_record_decode_unit(uint32_t sequence) {
++  SDL_LockMutex(mutex);
++  uint32_t distance = sequence - last_video_sequence;
++  if (counts.incoming && distance > 1 && distance < UINT32_MAX / 2)
++    counts.sequence_gaps += distance - 1;
++  counts.incoming++;
++  last_video_sequence = sequence;
++  SDL_UnlockMutex(mutex);
++}
++
++static struct video_counts video_snapshot(void) {
++  SDL_LockMutex(mutex);
++  struct video_counts snapshot = counts;
++  SDL_UnlockMutex(mutex);
++  LiGetBenchmarkVideoCounts(&snapshot.received, &snapshot.queue_overflows);
++  return snapshot;
++}
+ 
++static void log_video_counts(const char *label, const struct video_counts *start,
++                             const struct video_counts *end, Uint64 elapsed_ms) {
++  double seconds = elapsed_ms / 1000.0;
++  unsigned long incoming = end->incoming - start->incoming;
++  unsigned int received = end->received - start->received;
++  unsigned long decoded = end->decoded - start->decoded;
++  unsigned long presented = end->presented - start->presented;
++  printf("%s: received=%u queue_overflows=%u incoming=%lu sequence_gaps=%lu decoded=%lu "
++         "presented=%lu dropped=%lu render_errors=%lu duration=%.3fs received_fps=%.2f "
++         "incoming_fps=%.2f decoded_fps=%.2f presented_fps=%.2f\n",
++         label, received, end->queue_overflows - start->queue_overflows, incoming,
++         end->sequence_gaps - start->sequence_gaps, decoded, presented, end->dropped - start->dropped,
++         end->render_errors - start->render_errors, seconds, received / seconds,
++         incoming / seconds, decoded / seconds, presented / seconds);
++}
++
++void sdl_queue_frame(const AVFrame *frame) {
++  SDL_LockMutex(mutex);
++  if (++counts.decoded == 1)
++    printf("Decoded video: %dx%d pixel_format=%d\n", frame->width, frame->height, frame->format);
++  if (frame->width != expected_width || frame->height != expected_height ||
++      (frame->format != AV_PIX_FMT_YUV420P && frame->format != AV_PIX_FMT_YUVJ420P)) {
++    if (counts.decoded == 1)
++      fprintf(stderr, "The decoded frame does not match 8-bit 4:2:0 at the requested dimensions.\n");
++    ++counts.dropped;
++    SDL_UnlockMutex(mutex);
++    return;
++  }
++
++  AVFrame *next = av_frame_clone(frame);
++  if (!next) {
++    ++counts.dropped;
++  } else {
++    bool wake = pending_frame == NULL;
++    if (pending_frame) {
++      av_frame_free(&pending_frame);
++      ++counts.dropped;
++    }
++    pending_frame = next;
++    if (wake) {
++      SDL_Event event = {0};
++      event.type = SDL_USEREVENT;
++      event.user.code = SDL_CODE_FRAME;
++      if (SDL_PushEvent(&event) != 1) {
++        av_frame_free(&pending_frame);
++        ++counts.dropped;
++      }
++    }
++  }
++  SDL_UnlockMutex(mutex);
++}
++
++void sdl_loop(void) {
++  SDL_Event event;
++  Uint64 deadline = 0;
++  const char *limit = getenv("MOONLIGHT_TEST_SECONDS");
++  if (limit) {
++    char *end;
++    unsigned long seconds = strtoul(limit, &end, 10);
++    if (end != limit && *end == '\0' && seconds > 0 && seconds <= 3600)
++      deadline = SDL_GetTicks64() + seconds * 1000;
++  }
++  const Uint64 window_ms = 5000;
++  Uint64 start_ms = SDL_GetTicks64();
++  Uint64 window_start = start_ms;
++  Uint64 next_report = start_ms + window_ms;
++  const struct video_counts start = video_snapshot();
++  struct video_counts previous = start;
+   SDL_SetRelativeMouseMode(SDL_TRUE);
+ 
+-  while(!done && SDL_WaitEvent(&event)) {
++  while (!done) {
++    Uint64 now = SDL_GetTicks64();
++    if (deadline && now >= deadline)
++      break;
++    if (now >= next_report) {
++      const struct video_counts current = video_snapshot();
++      log_video_counts("Video window", &previous, &current, now - window_start);
++      previous = current;
++      window_start = now;
++      next_report = now + window_ms;
++    }
++
++    Uint64 wake_at = deadline && deadline < next_report ? deadline : next_report;
++    if (SDL_WaitEventTimeout(&event, (int)(wake_at - now)) != 1)
++      continue;
+     switch (sdlinput_handle_event(window, &event)) {
+     case SDL_QUIT_APPLICATION:
+       done = true;
+@@ -96,23 +204,45 @@ void sdl_loop() {
+         done = true;
+       else if (event.type == SDL_USEREVENT) {
+         if (event.user.code == SDL_CODE_FRAME) {
+-          if (++sdlCurrentFrame <= sdlNextFrame - SDL_BUFFER_FRAMES) {
+-            //Skip frame
+-          } else if (SDL_LockMutex(mutex) == 0) {
+-            Uint8** data = ((Uint8**) event.user.data1);
+-            int* linesize = ((int*) event.user.data2);
+-            SDL_UpdateYUVTexture(bmp, NULL, data[0], linesize[0], data[1], linesize[1], data[2], linesize[2]);
+-            SDL_UnlockMutex(mutex);
+-            SDL_RenderClear(renderer);
+-            SDL_RenderCopy(renderer, bmp, NULL, NULL);
+-            SDL_RenderPresent(renderer);
+-          } else
+-            fprintf(stderr, "Couldn't lock mutex\n");
++          SDL_LockMutex(mutex);
++          AVFrame *frame = pending_frame;
++          pending_frame = NULL;
++          SDL_UnlockMutex(mutex);
++
++          if (frame) {
++            if (SDL_UpdateYUVTexture(bmp, NULL, frame->data[0], frame->linesize[0],
++                                     frame->data[1], frame->linesize[1],
++                                     frame->data[2], frame->linesize[2]) == 0 &&
++                SDL_RenderCopy(renderer, bmp, NULL, NULL) == 0) {
++              SDL_RenderPresent(renderer);
++              ++counts.presented;
++            } else {
++              ++counts.render_errors;
++              fprintf(stderr, "SDL frame upload/present: %s\n", SDL_GetError());
++            }
++            av_frame_free(&frame);
++          }
+         }
+       }
+     }
+   }
++  Uint64 end_ms = SDL_GetTicks64();
++  const struct video_counts end = video_snapshot();
++  if (end_ms - window_start >= 500)
++    log_video_counts("Video window", &previous, &end, end_ms - window_start);
++  if (end_ms > start_ms)
++    log_video_counts("Video summary", &start, &end, end_ms - start_ms);
++  sdlinput_log_activity();
++}
+ 
++void sdl_destroy(void) {
++  if (pending_frame) {
++    av_frame_free(&pending_frame);
++    ++counts.dropped;
++  }
++  SDL_DestroyMutex(mutex);
++  SDL_DestroyTexture(bmp);
++  SDL_DestroyRenderer(renderer);
+   SDL_DestroyWindow(window);
+   SDL_Quit();
+ }
+diff --git a/src/sdl.h b/src/sdl.h
+index 65345ba..f11bb33 100644
+--- a/src/sdl.h
++++ b/src/sdl.h
+@@ -20,8 +20,10 @@
+ #ifdef HAVE_SDL
+ 
+ #include <SDL.h>
++#include <libavutil/frame.h>
+ 
+ #include <stdbool.h>
++#include <stdint.h>
+ 
+ #define SDL_NOTHING 0
+ #define SDL_QUIT_APPLICATION 1
+@@ -34,9 +36,9 @@
+ #define SDL_BUFFER_FRAMES 2
+ 
+ void sdl_init(int width, int height, bool fullscreen);
+-void sdl_loop();
+-
+-extern SDL_mutex *mutex;
+-extern int sdlCurrentFrame, sdlNextFrame;
++void sdl_loop(void);
++void sdl_destroy(void);
++void sdl_record_decode_unit(uint32_t sequence);
++void sdl_queue_frame(const AVFrame *frame);
+ 
+ #endif /* HAVE_SDL */
+diff --git a/src/video/ffmpeg.c b/src/video/ffmpeg.c
+index 0839416..7d1f86b 100644
+--- a/src/video/ffmpeg.c
++++ b/src/video/ffmpeg.c
+@@ -126,9 +126,10 @@ int ffmpeg_init(int videoFormat, int width, int height, int perf_lvl, int buffer
+       avcodec_free_context(&decoder_ctx);
+       continue;
+     }
++    break;
+   }
+ 
+-  if (decoder == NULL) {
++  if (decoder_ctx == NULL) {
+     printf("Couldn't find decoder\n");
+     return -1;
+   }
+@@ -170,6 +171,8 @@ void ffmpeg_destroy(void) {
+       if (dec_frames[i])
+         av_frame_free(&dec_frames[i]);
+     }
++    free(dec_frames);
++    dec_frames = NULL;
+   }
+ }
+ 
+diff --git a/src/video/sdl.c b/src/video/sdl.c
+index 1a7f6cf..6ae2759 100644
+--- a/src/video/sdl.c
++++ b/src/video/sdl.c
+@@ -33,6 +33,10 @@
+ 
+ static void* ffmpeg_buffer;
+ static size_t ffmpeg_buffer_size;
++#define CALLBACK_HISTOGRAM_MS 100
++static unsigned callback_histogram[CALLBACK_HISTOGRAM_MS];
++static unsigned callback_count;
++static uint64_t callback_total_us, callback_max_us, callback_frequency;
+ 
+ static int sdl_setup(int videoFormat, int width, int height, int redrawRate, void* context, int drFlags) {
+   if (ffmpeg_init(videoFormat, width, height, SLICE_THREADING, SDL_BUFFER_FRAMES, SLICES_PER_FRAME) < 0) {
+@@ -40,42 +44,66 @@ static int sdl_setup(int videoFormat, int width, int height, int redrawRate, voi
+     return -1;
+   }
+ 
++  callback_frequency = SDL_GetPerformanceFrequency();
++  callback_count = callback_total_us = callback_max_us = 0;
++  memset(callback_histogram, 0, sizeof(callback_histogram));
+   ensure_buf_size(&ffmpeg_buffer, &ffmpeg_buffer_size, INITIAL_DECODER_BUFFER_SIZE + AV_INPUT_BUFFER_PADDING_SIZE);
+ 
+   return 0;
+ }
+ 
+ static void sdl_cleanup() {
++  if (callback_count) {
++    unsigned percentile = (callback_count * 95u + 99u) / 100u;
++    unsigned cumulative = 0, bucket = 0;
++    for (; bucket + 1 < CALLBACK_HISTOGRAM_MS; ++bucket) {
++      cumulative += callback_histogram[bucket];
++      if (cumulative >= percentile)
++        break;
++    }
++    printf("Decode callback: count=%u mean_ms=%.2f p95_bucket_ms=%u max_ms=%.2f\n",
++           callback_count, callback_total_us / (callback_count * 1000.0), bucket,
++           callback_max_us / 1000.0);
++  }
+   ffmpeg_destroy();
++  free(ffmpeg_buffer);
++  ffmpeg_buffer = NULL;
++  ffmpeg_buffer_size = 0;
+ }
+ 
+ static int sdl_submit_decode_unit(PDECODE_UNIT decodeUnit) {
++  Uint64 callback_start = SDL_GetPerformanceCounter();
++  sdl_record_decode_unit((uint32_t)decodeUnit->frameNumber);
+   PLENTRY entry = decodeUnit->bufferList;
+   int length = 0;
+ 
+-  ensure_buf_size(&ffmpeg_buffer, &ffmpeg_buffer_size, decodeUnit->fullLength + AV_INPUT_BUFFER_PADDING_SIZE);
++  if (decodeUnit->fullLength <= 0)
++    return DR_NEED_IDR;
++  ensure_buf_size(&ffmpeg_buffer, &ffmpeg_buffer_size, (size_t)decodeUnit->fullLength + AV_INPUT_BUFFER_PADDING_SIZE);
+ 
+   while (entry != NULL) {
+-    memcpy(ffmpeg_buffer+length, entry->data, entry->length);
++    if (entry->length < 0 || entry->length > decodeUnit->fullLength - length)
++      return DR_NEED_IDR;
++    memcpy((unsigned char *)ffmpeg_buffer + length, entry->data, entry->length);
+     length += entry->length;
+     entry = entry->next;
+   }
+-  ffmpeg_decode(ffmpeg_buffer, length);
+-
+-  SDL_LockMutex(mutex);
+-  AVFrame* frame = ffmpeg_get_frame(false);
+-  if (frame != NULL) {
+-    sdlNextFrame++;
+-
+-    SDL_Event event;
+-    event.type = SDL_USEREVENT;
+-    event.user.code = SDL_CODE_FRAME;
+-    event.user.data1 = &frame->data;
+-    event.user.data2 = &frame->linesize;
+-    SDL_PushEvent(&event);
+-  }
+-  SDL_UnlockMutex(mutex);
+-
++  if (length != decodeUnit->fullLength)
++    return DR_NEED_IDR;
++  memset((unsigned char *)ffmpeg_buffer + length, 0, AV_INPUT_BUFFER_PADDING_SIZE);
++  if (ffmpeg_decode(ffmpeg_buffer, length) < 0)
++    return DR_NEED_IDR;
++
++  AVFrame *frame;
++  while ((frame = ffmpeg_get_frame(false)) != NULL)
++    sdl_queue_frame(frame);
++
++  uint64_t elapsed_us = (SDL_GetPerformanceCounter() - callback_start) * 1000000 / callback_frequency;
++  unsigned bucket = SDL_min(elapsed_us / 1000, CALLBACK_HISTOGRAM_MS - 1);
++  ++callback_count;
++  ++callback_histogram[bucket];
++  callback_total_us += elapsed_us;
++  callback_max_us = SDL_max(callback_max_us, elapsed_us);
+   return DR_OK;
+ }
+ 

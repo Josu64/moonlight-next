@@ -1,0 +1,159 @@
+--- a/tools/tsp-videotest.c
++++ b/tools/tsp-videotest.c
+@@ -14,6 +14,7 @@
+ #ifndef _GNU_SOURCE
+ #define _GNU_SOURCE
+ #endif
++#include <dirent.h>
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <getopt.h>
+@@ -343,6 +344,58 @@
+     f->crop_h = h;
+     f->win = dispv_fit(d->screen_w, d->screen_h, w, h);
+     return 0;
++}
++
++/* Read the verified H700 counters without keeping a descriptor open. */
++static long metric_value(const char *path, const char *key)
++{
++    FILE *file = fopen(path, "r");
++    if (file == NULL)
++        return -1;
++    char line[256];
++    size_t key_size = strlen(key);
++    long result = -1;
++    while (fgets(line, sizeof(line), file) != NULL) {
++        char *start = line + strspn(line, " \t");
++        if (strncmp(start, key, key_size) != 0)
++            continue;
++        char *value = start + key_size;
++        char *end;
++        long number = strtol(value, &end, 10);
++        if (end != value) {
++            result = number;
++            break;
++        }
++    }
++    fclose(file);
++    return result;
++}
++
++static int open_fd_count(void)
++{
++    DIR *directory = opendir("/proc/self/fd");
++    if (directory == NULL)
++        return -1;
++    int count = -1; /* Exclude the directory descriptor opened for this sample. */
++    struct dirent *entry;
++    while ((entry = readdir(directory)) != NULL)
++        if (entry->d_name[0] != '.')
++            ++count;
++    closedir(directory);
++    return count;
++}
++
++static void lifecycle_sample(const char *event, int cycle,
++                             unsigned long submitted, unsigned long pictures)
++{
++    const char *heap = "/sys/kernel/debug/ion/heaps/sys_user";
++    printf("lifecycle: event=%s cycle=%d submitted=%lu pictures=%lu "
++           "fds=%d threads=%ld rss_kib=%ld cma_free_kib=%ld ion_bytes=%ld orphaned_bytes=%ld\n",
++           event, cycle, submitted, pictures, open_fd_count(),
++           metric_value("/proc/self/status", "Threads:"), rss_kib(),
++           metric_value("/proc/meminfo", "CmaFree:"),
++           metric_value(heap, "total "), metric_value(heap, "total orphaned "));
++    fflush(stdout);
+ }
+ 
+ static void usage(const char *argv0)
+@@ -443,6 +496,8 @@
+     const char *path;
+     const char *raw_path = getenv("CEDARC_DUMP_NV12");
+     FILE *raw_dump = NULL;
++    const char *lifecycle = getenv("CEDARC_TEST_LIFECYCLE");
++    int reopen = lifecycle && strcmp(lifecycle, "reopen") == 0;
+ 
+     while ((opt = getopt(argc, argv, "c:s:r:l:t:dR:f:C:L:z:k:H:S:o:vXAW:MP:Km:D:N:G:I:B:V1F")) != -1) {
+         switch (opt) {
+@@ -537,6 +592,11 @@
+         usage(argv[0]);
+         return 2;
+     }
++    if (lifecycle && (display || rot_open || g2d_deg || raw_path ||
++                      (!reopen && strcmp(lifecycle, "continuous") != 0))) {
++        fprintf(stderr, "Lifecycle verification requires a headless run.\n");
++        return 2;
++    }
+     path = argv[optind];
+     if (cfg.codec == 0) {
+         size_t pl = strlen(path);
+@@ -630,6 +690,8 @@
+         rc = 1;
+         goto out;
+     }
++    if (lifecycle)
++        lifecycle_sample("before", 0, 0, 0);
+     dec = cedar_open(&cfg, err, sizeof(err));
+     if (dec == NULL) {
+         fprintf(stderr, "cedar_open: %s\n", err);
+@@ -801,6 +863,12 @@
+                     dump_nv12(raw_dump, pic, cfg.width, cfg.height) != 0)) {
+                     fprintf(stderr, "NV12 dump failed at output %lu (PTS index %lu)\n",
+                             pictures, idx);
++                    rc = 1;
++                    g_stop = 1;
++                }
++                if (lifecycle && (pic->nPts < 0 || idx != pictures)) {
++                    fprintf(stderr, "Unexpected Cedar output index %lu, expected %lu\n",
++                            idx, pictures);
+                     rc = 1;
+                     g_stop = 1;
+                 }
+@@ -998,8 +1066,12 @@
+                         j++;
+                     }
+                 }
+-            } else {
+-                cedar_return_picture(dec, latest);
++            } else if (cedar_return_picture(dec, latest) != 0) {
++                errors++;
++                if (lifecycle) {
++                    rc = 1;
++                    g_stop = 1;
++                }
+             }
+ 
+             if (t_now - t_last_report >= 5000000000ull) {
+@@ -1013,6 +1085,22 @@
+                 fflush(stdout);
+                 t_last_report = t_now;
+             }
++        }
++        if (reopen) {
++            cedar_close(dec);
++            dec = NULL;
++            lifecycle_sample("closed", loop + 1, submitted, pictures);
++            if (!g_stop && loop + 1 < loops) {
++                dec = cedar_open(&cfg, err, sizeof(err));
++                if (dec == NULL) {
++                    fprintf(stderr, "Cedar reopen %d: %s\n", loop + 2, err);
++                    rc = 1;
++                    g_stop = 1;
++                }
++                next_due = now_ns();
++            }
++        } else if (lifecycle && (loop + 1) % 5 == 0) {
++            lifecycle_sample("active", loop + 1, submitted, pictures);
+         }
+     }
+ 
+@@ -1105,6 +1193,8 @@
+     if (rot_open)
+         g2drot_unmap_iova(&rot);
+     cedar_close(dec);
++    if (lifecycle && !reopen)
++        lifecycle_sample("closed", loop, submitted, pictures);
+ 
+ out:
+     alarm(0);

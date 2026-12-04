@@ -1,0 +1,49 @@
+--- a/libgamestream/discover.h
++++ b/libgamestream/discover.h
+@@ -19,6 +19,16 @@
+ 
+ #include "errors.h"
+ 
++#include <stddef.h>
++
+ #define MAX_ADDRESS_SIZE 40
+ 
++struct gs_discovered_host {
++    char address[MAX_ADDRESS_SIZE];
++    char name[96];
++    unsigned short port;
++};
++
++int gs_discover_hosts(struct gs_discovered_host *hosts, size_t capacity);
++
+ void gs_discover_server(char* dest, unsigned short* port);
+--- a/src/main.c
++++ b/src/main.c
+@@ -310,6 +310,16 @@
+     exit(0);
+   }
+ 
++  if (strcmp("discover", config.action) == 0) {
++    struct gs_discovered_host hosts[16];
++    int count = gs_discover_hosts(hosts, sizeof(hosts) / sizeof(hosts[0]));
++    if (count < 0)
++      return EXIT_FAILURE;
++    for (int i = 0; i < count; ++i)
++      printf("%s\t%u\t%s\n", hosts[i].address, hosts[i].port, hosts[i].name);
++    return EXIT_SUCCESS;
++  }
++
+   if (config.address == NULL) {
+     config.address = malloc(MAX_ADDRESS_SIZE);
+     if (config.address == NULL) {
+@@ -357,6 +367,10 @@
+     printf("Server codec flags: 0x%x\n", server.serverInfo.serverCodecModeSupport);
+   }
+ 
++  if (strcmp("host-status", config.action) == 0) {
++    // The Pak distinguishes a reachable unpaired host from a connection failure.
++    return server.paired ? EXIT_SUCCESS : 3;
++  }
+   if (strcmp("list", config.action) == 0) {
+     pair_check(&server);
+     applist(&server);

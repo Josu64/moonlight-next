@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moonlight controller latency</title>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0;
+    height: 100vh;
+    background: #191919;
+    color: #f5f5f5;
+    font: 16px system-ui, sans-serif;
+    display: grid;
+    grid-template-rows: 52px 1fr 16px;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 12px;
+  }
+  output { white-space: nowrap; }
+  button {
+    color: inherit;
+    background: #333;
+    border: 1px solid #888;
+    border-radius: 4px;
+    padding: 5px 8px;
+    font: inherit;
+  }
+  main { background: #000; }
+  main.flash { background: #fff; }
+  #trace-code {
+    position: fixed;
+    left: calc(100vw / 30);
+    top: calc(100vh / 6);
+    width: calc(100vw * 4 / 15);
+    height: 5vh;
+    image-rendering: pixelated;
+    pointer-events: none;
+  }
+  #track {
+    position: relative;
+    overflow: hidden;
+    background: #303030;
+  }
+  #marker {
+    position: absolute;
+    width: calc(100% / 32);
+    height: 100%;
+    background: #bbb;
+  }
+</style>
+<header>
+  <span id="status" aria-live="polite">Start fullscreen, then tap the handheld A button.</span>
+  <output id="trial">Trial 0</output>
+  <button id="start" type="button">Start fullscreen</button>
+  <button id="save" type="button" hidden>Save events</button>
+</header>
+<main id="flash" aria-label="Flash target"></main>
+<canvas id="trace-code" width="16" height="2" aria-hidden="true" hidden></canvas>
+<div id="track" aria-hidden="true"><div id="marker"></div></div>
+<script>
+const status = document.querySelector('#status');
+const trial = document.querySelector('#trial');
+const start = document.querySelector('#start');
+const save = document.querySelector('#save');
+const target = document.querySelector('#flash');
+const traceCode = document.querySelector('#trace-code');
+const tracePixels = traceCode.getContext('2d');
+const marker = document.querySelector('#marker');
+const events = [];
+const flashDuration = 180;
+const motionPeriod = 1000 / 60;
+let controller = null;
+let previousDown = null;
+let lastPoll = null;
+let until = 0;
+let lastMotion = -1;
+let displayedCode = null;
+
+function message(text) {
+  if (status.textContent !== text) status.textContent = text;
+}
+
+function flash(on) {
+  target.classList.toggle('flash', on);
+  traceCode.hidden = !document.fullscreenElement;
+  if (!on && !traceCode.hidden) drawTraceCode(0);
+}
+
+function drawTraceCode(number) {
+  // Eight sync bits and eight trial bits, with an inverted check row.
+  if (displayedCode === number) return;
+  displayedCode = number;
+  const word = (0xa6 << 8) | number;
+  for (let bit = 0; bit < 16; bit++) {
+    const light = Boolean(word & (1 << (15 - bit)));
+    tracePixels.fillStyle = light ? '#fff' : '#000';
+    tracePixels.fillRect(bit, 0, 1, 1);
+    tracePixels.fillStyle = light ? '#000' : '#fff';
+    tracePixels.fillRect(bit, 1, 1, 1);
+  }
+}
+
+function suspend() {
+  until = 0;
+  lastPoll = null;
+  previousDown = null;
+  flash(false);
+}
+
+function fullscreenChanged() {
+  const fullscreen = Boolean(document.fullscreenElement);
+  start.hidden = fullscreen;
+  save.hidden = fullscreen || events.length === 0;
+  if (fullscreen) {
+    flash(false);
+  } else {
+    suspend();
+    message('Start fullscreen to take trials.');
+  }
+}
+
+function poll(now) {
+  requestAnimationFrame(poll);
+  if (!document.fullscreenElement || document.hidden || !document.hasFocus()) {
+    suspend();
+    if (document.fullscreenElement) message('Select this window and release A.');
+    return;
+  }
+
+  const motion = Math.floor(now / motionPeriod) % 32;
+  if (motion !== lastMotion) {
+    marker.style.transform = `translateX(${motion * 100}%)`;
+    lastMotion = motion;
+  }
+  if (until > 0 && now >= until) {
+    until = 0;
+    flash(false);
+  }
+
+  const pads = navigator.getGamepads();
+  const polledAt = performance.now();
+  const interval = lastPoll === null ? null : now - lastPoll;
+  lastPoll = now;
+  if (controller && !pads[controller.index]?.buttons[controller.button]) {
+    controller = null;
+    previousDown = null;
+  }
+  if (!controller) {
+    message('Tap the handheld A button to bind it.');
+    for (const pad of pads) {
+      if (!pad) continue;
+      const button = pad.buttons.findIndex(state => state.pressed);
+      if (button < 0) continue;
+      controller = {index: pad.index, button};
+      previousDown = true;
+      message('Release A.');
+      break;
+    }
+    return;
+  }
+
+  const down = pads[controller.index].buttons[controller.button].pressed;
+  if (down && previousDown === false && until === 0) {
+    const number = events.length + 1;
+    if (number > 255) {
+      message('Reload the page for another trace.');
+      return;
+    }
+    drawTraceCode(number);
+    until = now + flashDuration;
+    flash(true);
+    events.push({
+      trial: number,
+      detected_ms: now,
+      polled_ms: polledAt,
+      flash_requested_ms: performance.now(),
+      poll_interval_ms: interval,
+      viewport_width: window.innerWidth,
+      viewport_height: window.innerHeight,
+      pixel_ratio: window.devicePixelRatio
+    });
+    trial.textContent = `Trial ${events.length}`;
+  }
+  previousDown = down;
+  message(down ? 'Release A.' : 'Ready. Tap A once per second.');
+}
+
+if (!window.isSecureContext || !navigator.getGamepads) {
+  start.disabled = true;
+  message('Save this page and open the local HTML file on Windows.');
+} else {
+  start.addEventListener('click', async () => {
+    try {
+      await document.documentElement.requestFullscreen();
+    } catch {
+      message('Fullscreen was blocked. Try again from this window.');
+    }
+  });
+  document.addEventListener('fullscreenchange', fullscreenChanged);
+  window.addEventListener('blur', suspend);
+  document.addEventListener('visibilitychange', suspend);
+  save.addEventListener('click', () => {
+    const data = {flash_ms: flashDuration, motion_target_fps: 60, software_trace: true, idle_marker_id: 0, events};
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'moonlight-trace-events.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  requestAnimationFrame(poll);
+}
+</script>
+</html>

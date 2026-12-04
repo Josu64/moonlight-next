@@ -1,0 +1,112 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -170,6 +170,9 @@
+     list(APPEND MOONLIGHT_DEFINITIONS HAVE_SDL)
+     list(APPEND MOONLIGHT_OPTIONS SDL)
+     target_sources(moonlight PRIVATE ./src/video/sdl.c ./src/audio/sdl.c ./src/input/sdl.c)
++    target_sources(moonlight PRIVATE ./src/video/cedar-client.c
++                   ./src/video/cedar.c ./src/video/cedar_sync.c ./src/latency-trace.c)
++    target_link_libraries(moonlight "-Wl,--export-dynamic-symbol=SemTimedWait")
+     target_include_directories(moonlight PRIVATE ${SDL_INCLUDE_DIRS})
+     target_link_libraries(moonlight ${SDL_LIBRARIES})
+   endif()
+--- a/src/video/sdl.c
++++ b/src/video/sdl.c
+@@ -19,6 +19,7 @@
+ 
+ #include "video.h"
+ #include "ffmpeg.h"
++#include "cedar-client.h"
+ 
+ #include "../sdl.h"
+ #include "../util.h"
+@@ -33,16 +34,38 @@
+ 
+ static void* ffmpeg_buffer;
+ static size_t ffmpeg_buffer_size;
++static struct cedar_client *cedar;
++static bool software_ready, software_needs_idr;
++static int stream_format, stream_width, stream_height;
++
++static bool start_software_decoder(void) {
++  return ffmpeg_init(stream_format, stream_width, stream_height, SLICE_THREADING,
++                     SDL_BUFFER_FRAMES, SLICES_PER_FRAME) >= 0;
++}
+ #define CALLBACK_HISTOGRAM_MS 100
+ static unsigned callback_histogram[CALLBACK_HISTOGRAM_MS];
+ static unsigned callback_count;
+ static uint64_t callback_total_us, callback_max_us, callback_frequency;
+ 
+ static int sdl_setup(int videoFormat, int width, int height, int redrawRate, void* context, int drFlags) {
+-  if (ffmpeg_init(videoFormat, width, height, SLICE_THREADING, SDL_BUFFER_FRAMES, SLICES_PER_FRAME) < 0) {
+-    fprintf(stderr, "Couldn't initialize video decoding\n");
+-    return -1;
++  stream_format = videoFormat;
++  stream_width = width;
++  stream_height = height;
++  software_needs_idr = false;
++  software_ready = false;
++  if (videoFormat == VIDEO_FORMAT_H264 && getenv("CEDARC_H264_PLUGIN")) {
++    cedar = cedar_client_open(width, height, redrawRate);
++    if (!cedar)
++      fprintf(stderr, "Cedar unavailable. Falling back to FFmpeg.\n");
+   }
++  if (!cedar) {
++    software_ready = start_software_decoder();
++    if (!software_ready) {
++      fprintf(stderr, "Could not initialize FFmpeg.\n");
++      return -1;
++    }
++  }
++  printf("Video decoder: %s\n", cedar ? "Cedar H.264 (low delay)" : "FFmpeg");
+ 
+   callback_frequency = SDL_GetPerformanceFrequency();
+   callback_count = callback_total_us = callback_max_us = 0;
+@@ -65,7 +88,10 @@
+            callback_count, callback_total_us / (callback_count * 1000.0), bucket,
+            callback_max_us / 1000.0);
+   }
+-  ffmpeg_destroy();
++  cedar_client_close(cedar);
++  cedar = NULL;
++  if (software_ready)
++    ffmpeg_destroy();
+   free(ffmpeg_buffer);
+   ffmpeg_buffer = NULL;
+   ffmpeg_buffer_size = 0;
+@@ -91,12 +117,29 @@
+   if (length != decodeUnit->fullLength)
+     return DR_NEED_IDR;
+   memset((unsigned char *)ffmpeg_buffer + length, 0, AV_INPUT_BUFFER_PADDING_SIZE);
+-  if (ffmpeg_decode(ffmpeg_buffer, length) < 0)
+-    return DR_NEED_IDR;
+-
+-  AVFrame *frame;
+-  while ((frame = ffmpeg_get_frame(false)) != NULL)
+-    sdl_queue_frame(frame);
++  const AVFrame *hardware_frame = NULL;
++  if (cedar) {
++    hardware_frame = cedar_client_submit(cedar, ffmpeg_buffer, length, decodeUnit);
++    if (!hardware_frame) {
++      fprintf(stderr, "Cedar failed to return a usable picture. Falling back to FFmpeg.\n");
++      cedar_client_close(cedar);
++      cedar = NULL;
++      software_ready = start_software_decoder();
++      software_needs_idr = true;
++    }
++  }
++  if (hardware_frame) {
++    sdl_queue_frame(hardware_frame);
++  } else {
++    if (!software_ready || (software_needs_idr && decodeUnit->frameType != FRAME_TYPE_IDR))
++      return DR_NEED_IDR;
++    if (ffmpeg_decode(ffmpeg_buffer, length) < 0)
++      return DR_NEED_IDR;
++    software_needs_idr = false;
++    AVFrame *frame;
++    while ((frame = ffmpeg_get_frame(false)) != NULL)
++      sdl_queue_frame(frame);
++  }
+ 
+   uint64_t elapsed_us = (SDL_GetPerformanceCounter() - callback_start) * 1000000 / callback_frequency;
+   unsigned bucket = SDL_min(elapsed_us / 1000, CALLBACK_HISTOGRAM_MS - 1);

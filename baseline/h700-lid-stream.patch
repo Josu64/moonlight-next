@@ -1,0 +1,154 @@
+--- a/src/sdl.h
++++ b/src/sdl.h
+@@ -41,7 +41,13 @@
+   unsigned long received, presented, dropped, sequence_gaps;
+ };
+ 
+-bool sdl_loop(struct sdl_session_stats *stats);
++enum sdl_stream_exit {
++  SDL_STREAM_STOPPED,
++  SDL_STREAM_DISCONNECTED,
++  SDL_STREAM_LID_CLOSED,
++};
++
++enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats);
+ const char *sdl_session_decoder(void);
+ void sdl_destroy(void);
+ bool sdl_cedar_nv12_available(void);
+--- a/src/sdl.c
++++ b/src/sdl.c
+@@ -25,12 +25,14 @@
+ #include "latency-trace.h"
+ 
+ #include <dlfcn.h>
++#include <fcntl.h>
++#include <unistd.h>
+ #include <stdlib.h>
+ #include <string.h>
+ #include <Limelight.h>
+ 
+ static bool done;
+-static bool disconnect_requested;
++static enum sdl_stream_exit stream_exit;
+ static int fullscreen_flags;
+ 
+ static SDL_Window *window;
+@@ -223,7 +225,7 @@
+ static bool handle_sdl_event(SDL_Event *event) {
+   switch (sdlinput_handle_event(window, event)) {
+   case SDL_QUIT_APPLICATION:
+-    disconnect_requested = true;
++    stream_exit = SDL_STREAM_DISCONNECTED;
+     done = true;
+     break;
+   case SDL_TOGGLE_FULLSCREEN:
+@@ -246,8 +248,12 @@
+   return false;
+ }
+ 
+-bool sdl_loop(struct sdl_session_stats *stats) {
+-  disconnect_requested = false;
++enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
++  stream_exit = SDL_STREAM_STOPPED;
++  const char *lid_path = getenv("MOONLIGHT_LID_STATE_PATH");
++  int lid_fd = lid_path && *lid_path ? open(lid_path, O_RDONLY | O_CLOEXEC) : -1;
++  Uint64 next_lid_check = 0;
++  const Uint64 lid_poll_ms = 100;
+   SDL_Event event;
+   const bool trace_active = latency_trace_enabled();
+   const char *input_priority = getenv("MOONLIGHT_INPUT_BEFORE_RENDER");
+@@ -275,6 +281,15 @@
+     Uint64 now = SDL_GetTicks64();
+     if (deadline && now >= deadline)
+       break;
++    if (lid_fd >= 0 && now >= next_lid_check) {
++      next_lid_check = now + lid_poll_ms;
++      char state;
++      if (pread(lid_fd, &state, 1, 0) == 1 && state == '0') {
++        stream_exit = SDL_STREAM_LID_CLOSED;
++        printf("Lid closed. Stopping stream for sleep.\n");
++        break;
++      }
++    }
+     if (now >= next_report) {
+       const struct video_counts current = video_snapshot();
+       log_video_counts("Video window", &previous, &current, now - window_start);
+@@ -284,6 +299,8 @@
+     }
+ 
+     Uint64 wake_at = deadline && deadline < next_report ? deadline : next_report;
++    if (lid_fd >= 0 && next_lid_check < wake_at)
++      wake_at = next_lid_check;
+     uint64_t wait_begin = trace_active ? latency_trace_now() : 0;
+     int event_ready = SDL_WaitEventTimeout(&event, (int)(wake_at - now));
+     if (trace_active)
+@@ -351,6 +368,8 @@
+       av_frame_free(&frame);
+     }
+   }
++  if (lid_fd >= 0)
++    close(lid_fd);
+   Uint64 end_ms = SDL_GetTicks64();
+   const struct video_counts end = video_snapshot();
+   if (end_ms - window_start >= 500)
+@@ -368,7 +387,7 @@
+   report_stage("SDL texture upload", &upload_timing);
+   report_stage("SDL render copy and present", &present_timing);
+   sdlinput_log_activity();
+-  return disconnect_requested;
++  return stream_exit;
+ }
+ 
+ void sdl_destroy(void) {
+--- a/src/main.c
++++ b/src/main.c
+@@ -85,7 +85,7 @@
+ }
+ 
+ // The native frontend uses this exit status to distinguish a failed host cleanup.
+-enum { SESSION_END_FAILED = 20 };
++enum { SESSION_END_FAILED = 20, SESSION_LID_CLOSED = 21, SESSION_LID_END_FAILED = 22 };
+ 
+ #ifdef HAVE_SDL
+ static void report_session_stats(const struct sdl_session_stats *stats, long long rtt_ms) {
+@@ -197,7 +197,7 @@
+     exit(EXIT_FAILURE);
+   }
+ 
+-  bool end_session = false;
++  bool end_session = false, lid_closed = false;
+ #ifdef HAVE_SDL
+   struct sdl_session_stats session_stats = {0};
+ #endif
+@@ -211,8 +211,10 @@
+   #ifdef HAVE_SDL
+   else if (system == SDL) {
+     const char *end_on_disconnect = getenv("MOONLIGHT_END_SESSION_ON_DISCONNECT");
+-    bool user_disconnect = sdl_loop(&session_stats);
+-    end_session = user_disconnect && end_on_disconnect &&
+-                  strcmp(end_on_disconnect, "1") == 0;
++    enum sdl_stream_exit reason = sdl_loop(&session_stats);
++    lid_closed = reason == SDL_STREAM_LID_CLOSED;
++    end_session = end_on_disconnect && strcmp(end_on_disconnect, "1") == 0 &&
++                  (reason == SDL_STREAM_DISCONNECTED ||
++                   (lid_closed && strcmp(config->app, "Desktop") == 0));
+   }
+   #endif
+@@ -227,7 +229,7 @@
+     sdl_destroy();
+ #endif
+ 
+-  int status = EXIT_SUCCESS;
++  int status = lid_closed ? SESSION_LID_CLOSED : EXIT_SUCCESS;
+   if (config->quitappafter) {
+     if (config->debug_level > 0)
+       printf("Sending app quit request ...\n");
+@@ -238,7 +240,7 @@
+       printf("Host confirmed the session ended.\n");
+     } else {
+       fprintf(stderr, "Could not end the session on the host (status %d).\n", quit_status);
+-      status = SESSION_END_FAILED;
++      status = lid_closed ? SESSION_LID_END_FAILED : SESSION_END_FAILED;
+     }
+   }
+ 

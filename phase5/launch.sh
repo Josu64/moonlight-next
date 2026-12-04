@@ -1,0 +1,38 @@
+#!/bin/sh
+set -eu
+
+: "${SYSTEM_PATH:?NextUI did not provide SYSTEM_PATH}"
+: "${USERDATA_PATH:?NextUI did not provide USERDATA_PATH}"
+pak_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+cd "$pak_dir"
+
+if [ "${PLATFORM:-}" != h700 ]; then
+    echo 'Moonlight Preview requires NextUI h700.' >&2
+    exit 1
+fi
+if [ "$#" -eq 0 ]; then
+    : "${LOGS_PATH:?NextUI did not provide LOGS_PATH}"
+    exec >"$LOGS_PATH/moonlight-preview.txt" 2>&1
+fi
+
+userdata="$USERDATA_PATH/Moonlight"
+umask 077
+export MOONLIGHT_HOSTS="$userdata/hosts.tsv" MOONLIGHT_KEYDIR="$userdata/keys"
+mkdir -p "$MOONLIGHT_KEYDIR"
+MOONLIGHT_LEGACY_HOST=
+MOONLIGHT_LEGACY_LABEL=
+if [ -f host ]; then IFS= read -r MOONLIGHT_LEGACY_HOST < host || :; fi
+if [ -f host-label ]; then IFS= read -r MOONLIGHT_LEGACY_LABEL < host-label || :; fi
+export MOONLIGHT_LEGACY_HOST MOONLIGHT_LEGACY_LABEL
+export SDL_VIDEODRIVER=mali SDL_AUDIODRIVER=alsa
+export MOONLIGHT_NEXTUI_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
+export LD_LIBRARY_PATH="$SYSTEM_PATH/lib:$pak_dir/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export XDG_DATA_DIRS="$pak_dir/share"
+
+lid_path=/sys/class/power_supply/axp2202-battery/hallkey
+unset MOONLIGHT_LID_STATE_PATH
+if [ "${DEVICE:-}" = rg34xxsp ] && [ -r "$lid_path" ] && [ -x "$SYSTEM_PATH/bin/suspend" ]; then
+    export MOONLIGHT_LID_STATE_PATH="$lid_path"
+fi
+
+exec ./bin/moonlight-frontend "$@"

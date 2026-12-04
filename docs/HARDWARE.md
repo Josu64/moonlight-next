@@ -1,0 +1,41 @@
+# Hardware inventory
+
+The first hardware inventory ran on the RG34XX-SP on December 2, 2026 over USB ADB. The local capture is `diagnostics/rg34xxsp-2026-12-02.txt`.
+
+| Area | Verified on this unit |
+| --- | --- |
+| Firmware | Base OS 1.4.0 (`h700`), NextUI `NextUI-20261013-0` at `39a06de`, Linux `4.9.170 aarch64`. The device tree reports `sun50iw9` and an `allwinner,h616` compatibility string. |
+| ABI | NextUI, its SDL2 library, and `aplay` have AArch64 ELF headers. The AArch64 loader is `/lib/ld-linux-aarch64.so.1` and reports Ubuntu glibc 2.35. A 32-bit ARM hard-float loader and selected 32-bit libraries are present. |
+| Video engine | `/dev/cedar_dev` exists and is owned by root with mode `0600`. No Cedar decoder, VE, or memory-adapter libraries matched in the scanned system, vendor, and NextUI library trees. |
+| Framebuffer | `/dev/fb0` reports 720 × 480, 720 × 960 virtual, 32 bpp, 2,880-byte stride, and rotation 0. `fbset` reports red/green/blue/alpha offsets 16/8/0/24, or BGRA byte order in little endian. The mode calculation reports about 59.156 Hz. Physical refresh and page-flip behavior need measurement. |
+| Display engine | `/dev/disp` and `/dev/deeplayer` exist. DRM and Sunxi G2D are disabled in the installed kernel config and their device nodes are absent. EGL, GLES, Mali, and NextUI SDL2 are present. |
+| Buffers | `/dev/ion` exists. Kernel config enables Sunxi ION, Sunxi IOMMU, and shared DMA buffers. `/dev/dma_heap` is absent. Heap compatibility, DMA-BUF export/import, cache coherency, and buffer retirement need direct tests. |
+| V4L2 | `/dev/media0` and 13 Sunxi camera/ISP/scaler subdevices are visible. No `/dev/videoN` decoder endpoint was visible. |
+| Input | `ANBERNIC-keys` exposes `event1` and `js0`. Direct keys use `event2` and the power key uses `event0` in this boot. The matching NextUI source maps joystick A/B/X/Y to 0/1/3/2, Start/Select to 7/6, and Menu to 8. Verify physical events and use device identity when opening input. [Installed NextUI input mapping](https://github.com/LoveRetro/NextUI/blob/39a06deadfdd2bd08209208ff40752c8e51a449d/workspace/h700/platform/platform.h) |
+| Audio | ALSA lists internal codec playback on card 0, device 0, and HDMI playback on card 2, device 0. `libasound.so.2` and NextUI tinyalsa are present. Stereo 48 kHz negotiation and reliable period/buffer sizes need a playback test. |
+
+The ADB shell ran as UID 0. Pak-context access to the root-only device nodes still needs verification. The installed launcher resolves against bundled SDL2/image/ttf, `libmsettings`, tinyalsa, system GLES/Mali, and glibc.
+
+On December 3, 2026, a decoder staged under `/tmp` used the installed Cedar and ION drivers successfully. The same firmware reported the VE version `0x3301000012011`. It produced 720 × 480 8-bit NV12 with a 720-byte stride and correct luma and chroma. Repeated process exits restored the observed ION and CMA totals despite vendor `CdcIonFree` warnings. This was a decode-only USB ADB test. See [the hardware benchmark](BENCHMARKS.md#cedar-hardware-decode).
+
+A live USB-staged Moonlight client also decoded 720 × 480 H.264 through Cedar and presented it with NextUI's Mali SDL GLES2 renderer. The client verified the NV12 picture shape, copied it to an SDL upload frame, and returned the original buffer to Cedar. See [live Cedar measurements](BENCHMARKS.md#cedar-low-delay-output-and-live-streaming).
+
+The headless Cedar probe completed 20 decoder reopen cycles inside a single process and a separate 90-second continuous run. The ION heap totals and descriptor and thread counts returned to baseline after each close. See [the lifecycle soak](BENCHMARKS.md#cedar-buffer-lifecycle-soak).
+
+A separate headless test sent `SIGKILL` to the USB-staged decoder after 600 frames in each of three fresh processes. The observed ION allocation and orphan counts returned to baseline after every exit. A fresh decoder then completed the 120-frame fixture. [Abrupt exit results](BENCHMARKS.md#cedar-abrupt-process-exit)
+
+After a live Desktop engine was killed, the RG34XX-SP's ALSA card 0 `audiocodec` closed PCM playback while the `digital volume` control remained at 63/63. After a second stream ended normally the control read 22/63, and the idle mixer fingerprint matched the pre-test value. The 0.0.12 repeat restored 22/63 immediately after the forced exit, before reconnecting. [Live Desktop crash results](BENCHMARKS.md#live-desktop-engine-crash)
+
+The installed SDL 2.28.5 (`SDL-2.28.5-gd4a7d7503`) Mali video driver and OpenGL ES 2 renderer advertise native NV12. A USB-staged 720 × 480 test uploaded a synthetic color pattern with a 736-byte stride using NV12 and planar YV12. The two ARGB8888 renderer readbacks matched across all 1,382,400 bytes. The test compared renderer output on the installed firmware. [SDL NV12 upload API](https://wiki.libsdl.org/SDL2/SDL_UpdateNVTexture)
+
+The installed RG34XX-SP launcher exports `DEVICE=rg34xxsp`. With the lid open, `/sys/class/power_supply/axp2202-battery/hallkey` read `1` and accepted an offset-zero read. The three enumerated input devices exposed no switch events. The pinned H700 platform code treats `0` as closed and uses the same file to detect lid changes. The installed NextUI suspend helper uses this path and restores mixer and radio state on wake. A live Moonlight Preview 0.0.10 test confirmed kernel suspend and resume, then a fresh Desktop session with audio and video. [Live lid and wake results](BENCHMARKS.md#rg34xx-sp-lid-close-and-wake) · [Pinned H700 lid handling](https://github.com/LoveRetro/NextUI/blob/39a06deadfdd2bd08209208ff40752c8e51a449d/workspace/h700/platform/platform.c#L689-L712) · [Pinned suspend helper](https://github.com/LoveRetro/NextUI/blob/39a06deadfdd2bd08209208ff40752c8e51a449d/skeleton/SYSTEM/h700/bin/suspend)
+
+For the Phase 4 software trace, a read-only input probe on the same firmware matched the `ANBERNIC-keys` joystick's button 0 to `BTN_SOUTH` (304) and confirmed that its evdev interface accepts `EVIOCSCLOCKID` with `CLOCK_MONOTONIC`. The trace opens that input device by name.
+
+On December 4, 2026, Moonlight Preview 0.0.13 ran on NextUI `NextUI-20261013-0` (`39a06de`), Linux 4.9.170. A USB-staged test compiled the patched Moonlight Embedded `33142e5` stream function with simulated SDL exit reasons and host replies. All eight cases passed, including explicit game and Desktop exits, a host rejection, an unintentional stop, and lid closure. The installed Pak listed four apps from the paired PC. A live quit-chord test with a game remains pending.
+
+## NextUI paths
+
+- ADB sees `/mnt/SDCARD` as a symlink to `/mnt/sdcard`, mounted from this unit's firmware data partition. The existing tools directory is `/mnt/SDCARD/Tools/h700`. The intended install path is `/mnt/SDCARD/Tools/h700/Moonlight.pak`.
+- The matching H700 launcher exports `PLATFORM`, `SDCARD_PATH`, `SYSTEM_PATH`, `USERDATA_PATH`, `SHARED_USERDATA_PATH`, and `LOGS_PATH`. The probe verified the expected H700 userdata and log directories. The live environment and access from a launched Moonlight Pak remain a Phase 1 check. [H700 launcher](https://github.com/LoveRetro/NextUI/blob/39a06deadfdd2bd08209208ff40752c8e51a449d/skeleton/SYSTEM/h700/paks/MinUI.pak/launch.sh)
+- Report Pak 0.11.0 is installed. Its launcher writes `/mnt/SDCARD/report.txt` when opened from **Tools → Report**. That file was absent during the probe. The project probe collects the scoped engineering inventory directly over USB.

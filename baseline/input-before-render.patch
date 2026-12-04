@@ -1,0 +1,171 @@
+--- a/src/sdl.c
++++ b/src/sdl.c
+@@ -219,9 +219,37 @@
+   SDL_UnlockMutex(mutex);
+ }
+ 
++static bool handle_sdl_event(SDL_Event *event) {
++  switch (sdlinput_handle_event(window, event)) {
++  case SDL_QUIT_APPLICATION:
++    done = true;
++    break;
++  case SDL_TOGGLE_FULLSCREEN:
++    fullscreen_flags ^= SDL_WINDOW_FULLSCREEN;
++    SDL_SetWindowFullscreen(window, fullscreen_flags);
++    break;
++  case SDL_MOUSE_GRAB:
++    SDL_ShowCursor(SDL_ENABLE);
++    SDL_SetRelativeMouseMode(SDL_TRUE);
++    break;
++  case SDL_MOUSE_UNGRAB:
++    SDL_SetRelativeMouseMode(SDL_FALSE);
++    SDL_ShowCursor(SDL_DISABLE);
++    break;
++  default:
++    if (event->type == SDL_QUIT)
++      done = true;
++    return event->type == SDL_USEREVENT && event->user.code == SDL_CODE_FRAME;
++  }
++  return false;
++}
++
+ void sdl_loop(void) {
+   SDL_Event event;
+   const bool trace_active = latency_trace_enabled();
++  const char *input_priority = getenv("MOONLIGHT_INPUT_BEFORE_RENDER");
++  const bool input_before_render = input_priority && strcmp(input_priority, "1") == 0;
++  printf("SDL input before render: %s\n", input_before_render ? "on" : "off");
+   struct stage_timing upload_timing = {0}, present_timing = {0};
+   const Uint64 frequency = SDL_GetPerformanceFrequency();
+   Uint64 deadline = 0;
+@@ -259,73 +287,65 @@
+       latency_trace_loop(LATENCY_EVENT_WAIT, wait_begin, latency_trace_now());
+     if (event_ready != 1)
+       continue;
+-    switch (sdlinput_handle_event(window, &event)) {
+-    case SDL_QUIT_APPLICATION:
+-      done = true;
+-      break;
+-    case SDL_TOGGLE_FULLSCREEN:
+-      fullscreen_flags ^= SDL_WINDOW_FULLSCREEN;
+-      SDL_SetWindowFullscreen(window, fullscreen_flags);
+-      break;
+-    case SDL_MOUSE_GRAB:
+-      SDL_ShowCursor(SDL_ENABLE);
+-      SDL_SetRelativeMouseMode(SDL_TRUE);
+-      break;
+-    case SDL_MOUSE_UNGRAB:
+-      SDL_SetRelativeMouseMode(SDL_FALSE);
+-      SDL_ShowCursor(SDL_DISABLE);
+-      break;
+-    default:
+-      if (event.type == SDL_QUIT)
+-        done = true;
+-      else if (event.type == SDL_USEREVENT) {
+-        if (event.user.code == SDL_CODE_FRAME) {
+-          SDL_LockMutex(mutex);
+-          AVFrame *frame = pending_frame;
+-          struct latency_frame trace = pending_trace;
+-          pending_frame = NULL;
+-          SDL_UnlockMutex(mutex);
+-
+-          if (frame) {
+-            const bool nv12 = frame->format == AV_PIX_FMT_NV12;
+-            SDL_Texture *texture = nv12 ? nv12_texture : bmp;
+-            uint64_t trace_render = trace_active ? latency_trace_now() : 0;
+-            Uint64 upload_start = SDL_GetPerformanceCounter();
+-            int uploaded = nv12
+-               ? update_nv_texture(texture, NULL, frame->data[0], frame->linesize[0],
+-                                   frame->data[1], frame->linesize[1])
+-               : SDL_UpdateYUVTexture(texture, NULL, frame->data[0], frame->linesize[0],
+-                                      frame->data[1], frame->linesize[1], frame->data[2], frame->linesize[2]);
+-            Uint64 upload_end = SDL_GetPerformanceCounter();
+-            uint64_t trace_upload = trace_active ? latency_trace_now() : 0;
+-            if (uploaded == 0 && SDL_RenderCopy(renderer, texture, NULL, NULL) == 0) {
+-              uint64_t trace_present_begin = trace_active ? latency_trace_now() : 0;
+-              SDL_RenderPresent(renderer);
+-              Uint64 present_end = SDL_GetPerformanceCounter();
+-              uint64_t trace_present_end = trace_active ? latency_trace_now() : 0;
+-              if (trace_active) {
+-                latency_trace_loop(LATENCY_TEXTURE_UPLOAD, trace_render, trace_upload);
+-                latency_trace_loop(LATENCY_RENDER_COPY, trace_upload, trace_present_begin);
+-                latency_trace_loop(LATENCY_RENDER_PRESENT, trace_present_begin, trace_present_end);
+-              }
+-              if (trace.trial)
+-                latency_trace_present(&trace, trace_render, trace_upload, trace_present_end);
+-              record_stage(&upload_timing, upload_end - upload_start, frequency);
+-              record_stage(&present_timing, present_end - upload_end, frequency);
+-              ++counts.presented;
+-            } else {
+-              if (trace_active) {
+-                latency_trace_loop(LATENCY_TEXTURE_UPLOAD, trace_render, trace_upload);
+-                if (uploaded == 0)
+-                  latency_trace_loop(LATENCY_RENDER_COPY, trace_upload, latency_trace_now());
+-              }
+-              ++counts.render_errors;
+-              fprintf(stderr, "SDL frame upload/present: %s\n", SDL_GetError());
+-            }
+-            av_frame_free(&frame);
+-          }
++    if (!handle_sdl_event(&event))
++      continue;
++
++    if (input_before_render) {
++      // Keep the pending frame in its slot so the decoder can replace it while input is dispatched.
++      enum { MAX_EVENTS_BEFORE_RENDER = 16 };
++      SDL_PumpEvents();
++      for (unsigned i = 0; i < MAX_EVENTS_BEFORE_RENDER && !done; ++i) {
++        if (SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT) != 1)
++          break;
++        handle_sdl_event(&event);
++      }
++      if (done)
++        break;
++    }
++
++    SDL_LockMutex(mutex);
++    AVFrame *frame = pending_frame;
++    struct latency_frame trace = pending_trace;
++    pending_frame = NULL;
++    SDL_UnlockMutex(mutex);
++
++    if (frame) {
++      const bool nv12 = frame->format == AV_PIX_FMT_NV12;
++      SDL_Texture *texture = nv12 ? nv12_texture : bmp;
++      uint64_t trace_render = trace_active ? latency_trace_now() : 0;
++      Uint64 upload_start = SDL_GetPerformanceCounter();
++      int uploaded = nv12
++         ? update_nv_texture(texture, NULL, frame->data[0], frame->linesize[0],
++                             frame->data[1], frame->linesize[1])
++         : SDL_UpdateYUVTexture(texture, NULL, frame->data[0], frame->linesize[0],
++                                frame->data[1], frame->linesize[1], frame->data[2], frame->linesize[2]);
++      Uint64 upload_end = SDL_GetPerformanceCounter();
++      uint64_t trace_upload = trace_active ? latency_trace_now() : 0;
++      if (uploaded == 0 && SDL_RenderCopy(renderer, texture, NULL, NULL) == 0) {
++        uint64_t trace_present_begin = trace_active ? latency_trace_now() : 0;
++        SDL_RenderPresent(renderer);
++        Uint64 present_end = SDL_GetPerformanceCounter();
++        uint64_t trace_present_end = trace_active ? latency_trace_now() : 0;
++        if (trace_active) {
++          latency_trace_loop(LATENCY_TEXTURE_UPLOAD, trace_render, trace_upload);
++          latency_trace_loop(LATENCY_RENDER_COPY, trace_upload, trace_present_begin);
++          latency_trace_loop(LATENCY_RENDER_PRESENT, trace_present_begin, trace_present_end);
+         }
++        if (trace.trial)
++          latency_trace_present(&trace, trace_render, trace_upload, trace_present_end);
++        record_stage(&upload_timing, upload_end - upload_start, frequency);
++        record_stage(&present_timing, present_end - upload_end, frequency);
++        ++counts.presented;
++      } else {
++        if (trace_active) {
++          latency_trace_loop(LATENCY_TEXTURE_UPLOAD, trace_render, trace_upload);
++          if (uploaded == 0)
++            latency_trace_loop(LATENCY_RENDER_COPY, trace_upload, latency_trace_now());
++        }
++        ++counts.render_errors;
++        fprintf(stderr, "SDL frame upload/present: %s\n", SDL_GetError());
+       }
++      av_frame_free(&frame);
+     }
+   }
+   Uint64 end_ms = SDL_GetTicks64();

@@ -1,0 +1,10 @@
+{
+  "name": "Moonlight",
+  "type": "TOOL",
+  "description": "Phase 1 hardware smoke test",
+  "platforms": [
+    "h700"
+  ],
+  "launch": "launch.sh",
+  "version": "0.0.1"
+}

@@ -1,0 +1,222 @@
+diff --git a/libgamestream/client.c b/libgamestream/client.c
+index 63e2d55..bf50a77 100644
+--- a/libgamestream/client.c
++++ b/libgamestream/client.c
+@@ -164,10 +164,19 @@ static int load_cert(const char* keyDirectory) {
+   return GS_OK;
+ }
+ 
+-static int load_serverinfo(PSERVER_DATA server, bool https) {
++static int request_serverinfo(PSERVER_DATA server, bool https, PHTTP_DATA data) {
+   uuid_t uuid;
+   char uuid_str[UUID_STRLEN];
+   char url[4096];
++
++  uuid_generate_random(uuid);
++  uuid_unparse(uuid, uuid_str);
++  snprintf(url, sizeof(url), "%s://%s:%d/serverinfo?uniqueid=%s&uuid=%s",
++    https ? "https" : "http", server->serverInfo.address, https ? server->httpsPort : server->httpPort, unique_id, uuid_str);
++  return http_request(url, data);
++}
++
++static int load_serverinfo(PSERVER_DATA server, bool https) {
+   int ret = GS_INVALID;
+   char *pairedText = NULL;
+   char *currentGameText = NULL;
+@@ -175,18 +184,12 @@ static int load_serverinfo(PSERVER_DATA server, bool https) {
+   char *serverCodecModeSupportText = NULL;
+   char *httpsPortText = NULL;
+ 
+-  uuid_generate_random(uuid);
+-  uuid_unparse(uuid, uuid_str);
+-
+-  snprintf(url, sizeof(url), "%s://%s:%d/serverinfo?uniqueid=%s&uuid=%s",
+-    https ? "https" : "http", server->serverInfo.address, https ? server->httpsPort : server->httpPort, unique_id, uuid_str);
+-
+   PHTTP_DATA data = http_create_data();
+   if (data == NULL) {
+     ret = GS_OUT_OF_MEMORY;
+     goto cleanup;
+   }
+-  if (http_request(url, data) != GS_OK) {
++  if (request_serverinfo(server, https, data) != GS_OK) {
+     ret = GS_IO_ERROR;
+     goto cleanup;
+   }
+@@ -811,6 +814,44 @@ int gs_quit_app(PSERVER_DATA server) {
+   return ret;
+ }
+ 
++int gs_quit_app_if_current(PSERVER_DATA server, int app_id) {
++  if (app_id <= 0)
++    return GS_INVALID;
++
++  PHTTP_DATA data = http_create_data();
++  if (!data)
++    return GS_OUT_OF_MEMORY;
++
++  char *paired = NULL;
++  char *current = NULL;
++  int ret = request_serverinfo(server, true, data);
++  if (ret == GS_OK)
++    ret = xml_status(data->memory, data->size);
++  if (ret == GS_OK)
++    ret = xml_search(data->memory, data->size, "PairStatus", &paired);
++  if (ret == GS_OK)
++    ret = xml_search(data->memory, data->size, "currentgame", &current);
++
++  if (ret == GS_OK && (!paired || strcmp(paired, "1") != 0 || !current))
++    ret = GS_INVALID;
++
++  if (ret == GS_OK) {
++    char *end;
++    errno = 0;
++    long running = strtol(current, &end, 10);
++    if (errno || end == current || *end || (running != 0 && running != app_id)) {
++      ret = GS_FAILED;
++    } else if (running == app_id) {
++      ret = gs_quit_app(server);
++    }
++  }
++
++  free(current);
++  free(paired);
++  http_free_data(data);
++  return ret;
++}
++
+ int gs_init(PSERVER_DATA server, char *address, unsigned short httpPort, const char *keyDirectory, int log_level, bool unsupported) {
+   mkdirtree(keyDirectory);
+   if (load_unique_id(keyDirectory) != GS_OK)
+diff --git a/libgamestream/client.h b/libgamestream/client.h
+index d006774..598ea97 100644
+--- a/libgamestream/client.h
++++ b/libgamestream/client.h
+@@ -48,3 +48,4 @@ int gs_applist(PSERVER_DATA server, PAPP_LIST *app_list);
+ int gs_unpair(PSERVER_DATA server);
+ int gs_pair(PSERVER_DATA server, char* pin);
+ int gs_quit_app(PSERVER_DATA server);
++int gs_quit_app_if_current(PSERVER_DATA server, int app_id);
+diff --git a/src/main.c b/src/main.c
+index da9455e..d31ba3e 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -83,7 +83,10 @@ static int get_app_id(PSERVER_DATA server, const char *name) {
+   return -1;
+ }
+ 
+-static void stream(PSERVER_DATA server, PCONFIGURATION config, enum platform system) {
++// The native frontend uses this exit status to distinguish a failed host cleanup.
++enum { SESSION_END_FAILED = 20 };
++
++static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform system) {
+   int appId = get_app_id(server, config->app);
+   if (appId<0) {
+     fprintf(stderr, "Can't find app %s\n", config->app);
+@@ -174,6 +177,7 @@ static void stream(PSERVER_DATA server, PCONFIGURATION config, enum platform sys
+     exit(EXIT_FAILURE);
+   }
+ 
++  bool end_session = false;
+   if (IS_EMBEDDED(system)) {
+     if (!config->viewonly)
+       evdev_start();
+@@ -182,8 +186,12 @@ static void stream(PSERVER_DATA server, PCONFIGURATION config, enum platform sys
+       evdev_stop();
+   }
+   #ifdef HAVE_SDL
+-  else if (system == SDL)
+-    sdl_loop();
++  else if (system == SDL) {
++    const char *end_on_disconnect = getenv("MOONLIGHT_END_SESSION_ON_DISCONNECT");
++    bool user_disconnect = sdl_loop();
++    end_session = user_disconnect && end_on_disconnect &&
++                  strcmp(end_on_disconnect, "1") == 0;
++  }
+   #endif
+ 
+   uint32_t rtt, variance;
+@@ -195,13 +203,23 @@ static void stream(PSERVER_DATA server, PCONFIGURATION config, enum platform sys
+     sdl_destroy();
+ #endif
+ 
++  int status = EXIT_SUCCESS;
+   if (config->quitappafter) {
+     if (config->debug_level > 0)
+       printf("Sending app quit request ...\n");
+     gs_quit_app(server);
++  } else if (end_session) {
++    int quit_status = gs_quit_app_if_current(server, appId);
++    if (quit_status == GS_OK) {
++      printf("Host confirmed the session ended.\n");
++    } else {
++      fprintf(stderr, "Could not end the session on the host (status %d).\n", quit_status);
++      status = SESSION_END_FAILED;
++    }
+   }
+ 
+   platform_stop(system);
++  return status;
+ }
+ 
+ static void help() {
+@@ -429,7 +447,7 @@ int main(int argc, char* argv[]) {
+       #endif
+     }
+ 
+-    stream(&server, &config, system);
++    return stream(&server, &config, system);
+   } else if (strcmp("pair", config.action) == 0) {
+     char pin[5];
+     if (config.pin > 0 && config.pin <= 9999) {
+diff --git a/src/sdl.c b/src/sdl.c
+index 8677232..06efa36 100644
+--- a/src/sdl.c
++++ b/src/sdl.c
+@@ -30,6 +30,7 @@
+ #include <Limelight.h>
+ 
+ static bool done;
++static bool disconnect_requested;
+ static int fullscreen_flags;
+ 
+ static SDL_Window *window;
+@@ -222,6 +223,7 @@ void sdl_queue_frame(const AVFrame *frame, const struct latency_frame *trace) {
+ static bool handle_sdl_event(SDL_Event *event) {
+   switch (sdlinput_handle_event(window, event)) {
+   case SDL_QUIT_APPLICATION:
++    disconnect_requested = true;
+     done = true;
+     break;
+   case SDL_TOGGLE_FULLSCREEN:
+@@ -244,7 +246,8 @@ static bool handle_sdl_event(SDL_Event *event) {
+   return false;
+ }
+ 
+-void sdl_loop(void) {
++bool sdl_loop(void) {
++  disconnect_requested = false;
+   SDL_Event event;
+   const bool trace_active = latency_trace_enabled();
+   const char *input_priority = getenv("MOONLIGHT_INPUT_BEFORE_RENDER");
+@@ -357,6 +360,7 @@ void sdl_loop(void) {
+   report_stage("SDL texture upload", &upload_timing);
+   report_stage("SDL render copy and present", &present_timing);
+   sdlinput_log_activity();
++  return disconnect_requested;
+ }
+ 
+ void sdl_destroy(void) {
+diff --git a/src/sdl.h b/src/sdl.h
+index 0239dd4..956963c 100644
+--- a/src/sdl.h
++++ b/src/sdl.h
+@@ -36,7 +36,7 @@
+ #define SDL_BUFFER_FRAMES 2
+ 
+ void sdl_init(int width, int height, bool fullscreen);
+-void sdl_loop(void);
++bool sdl_loop(void);
+ void sdl_destroy(void);
+ bool sdl_cedar_nv12_available(void);
+ void sdl_record_decode_unit(uint32_t sequence);

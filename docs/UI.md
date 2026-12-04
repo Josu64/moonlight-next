@@ -1,0 +1,37 @@
+# NextUI interface
+
+Apostrophe at `5ed3f74abc89c94848afa08b77d416ee544b1571` is the toolkit for Moonlight Preview. It uses `nextval.elf`, system fonts, and NextUI settings for theme values, status elements, and button hints. The existing Moonlight Pak informed the host and app screen flow. The preview uses its own engine adapter and passes host names and app titles as process arguments. [Apostrophe theme implementation](https://github.com/Helaas/Apostrophe/blob/5ed3f74abc89c94848afa08b77d416ee544b1571/include/apostrophe.h), [Existing Moonlight Pak](https://github.com/richieszemeredi/nextui-moonlight-pak/tree/84ead2e0e3d8c663a35701bebdf2d4fdd1ce5a8c), [Shortcuts source](https://github.com/Helaas/nextui-shortcuts-pak/tree/efb711780aa2f6d7dd7113e55b0bae1dc336edd4/src)
+
+The host list shows saved PCs and **Add PC**. Selecting a PC shows its app list, with Desktop focused when available. The frontend releases SDL video and input for the stream, waits for the engine, then reopens the app list at the same selection. The B button backs out through the host list to NextUI.
+
+The macOS preview rendered the first host and app screens at 720 × 480 with the handheld's theme colors, font, and status assets from a local preview cache. The preview accepted keyboard confirm and back and focused Desktop in the sample app list. The theme export can be supplied to the preview through `AP_NEXTVAL_PATH`. [Frontend build notes](BUILD.md#native-frontend-preview)
+
+## Host setup
+
+**Add PC** looks for IPv4 GameStream hosts over mDNS. **Enter address** accepts an IPv4 address or DNS hostname when discovery misses. For an unpaired PC, the handheld shows a PIN while the engine waits for approval on the host. A successful pairing check saves the endpoint to the host list. Saving the same address and port again selects the existing entry. The legacy PC is imported on first launch and uses the same existing client identity. [Vibepollo pairing instructions](https://github.com/Nonary/Vibepollo/blob/c286d08628ea059d013e94c65869e4260576d2d0/docs/getting_started.md#configuration)
+
+The installed H700 build discovered the Windows PC, migrated its saved entry, and listed all four apps. The December 3, 2026 live PIN test paired a fresh temporary identity from the handheld. A fresh frontend process reopened the saved PC and retrieved all four apps. The temporary authorization and test Pak were removed. The normal Moonlight Preview pairing was checked separately afterward.
+
+## Streaming settings and session summary
+
+Highlight a saved PC and press **X**. The settings list offers bitrate presets, custom bitrate entry, VSync, automatic Cedar or forced FFmpeg selection, and **Input before render**. **Start** saves the settings for that PC. **B** returns to the host list. Input before render defaults to **Off**, including for profiles saved before the option was added. [Input scheduling measurements](BENCHMARKS.md#input-before-render-comparison)
+
+After a stream, Moonlight displays a themed summary using the engine's counters. The frame rates are averages across the stream, and network RTT is the last estimate available before disconnect. Drops counted before display and gaps in received frame sequence are shown on separate lines. The decoder line records a Cedar-to-FFmpeg fallback when one occurred. The summary reads one record from the engine at stream exit.
+
+In the 0.0.8 preview, a macOS check exercised the settings controls, saved one PC's profile independently of another, then passed the saved settings through the launcher to a test engine and rendered its session report. On December 3, 2026, the tester saved the 4 Mbps preset on the handheld and started Desktop. The engine log confirmed a 720 × 480, 60 FPS H.264 request at 4,000 kbps with Cedar and VSync off. The 29.14-second Desktop run received and presented 946 frames, an average of 32.46 FPS, with zero drops or sequence gaps and a final 1 ms network RTT estimate. The tester saw the summary show Cedar and 4 Mbps after disconnect. A fresh frontend check read the saved 4 Mbps profile and retrieved the app list. The paired host returned to idle.
+
+The version 0.0.11 settings check saved and reloaded **Input before render** and verified the engine arguments for both states. The deployed frontend listed apps with the saved 4 Mbps profile and read the enabled mode from an isolated copy of that profile.
+
+## End session
+
+In Moonlight Preview 0.0.13, **Start + Select + L1 + R1** disconnects the handheld and requests that the PC end the streamed app's session. After disconnecting, the engine checks the paired host's current app ID before sending the request. If the PC refuses or cannot confirm the request, the app list shows an error. Unintentional disconnects leave the host session available to resume.
+
+During a nearly three-hour test, the tester reported that the preview streamed successfully, that audio went out of sync after weak Wi-Fi, and that reconnecting restored sync. The handheld log showed a clean stop, including acknowledgment from the ENet peer. Paired GameStream status still reported a resumable Desktop session. The configured Desktop entry on this host has no launch, preparation, or detached commands.
+
+Moonlight Preview 0.0.6 introduced host termination for Desktop. The H700 event check distinguished the chord from an SDL quit event or timeout. The subsequent live Desktop test logged host confirmation and exit status 0, then reopened Apostrophe. Paired GameStream status reported `currentgame=0` and `SUNSHINE_SERVER_FREE`. Version 0.0.9 also passed a live audio recovery check after a Wi-Fi interruption. [Vibepollo cancel handling](https://github.com/Nonary/Vibepollo/blob/c286d08628ea059d013e94c65869e4260576d2d0/src/nvhttp.cpp#L6706-L6800) · [Audio recovery results](BENCHMARKS.md#sdl-audio-playback-queue-recovery)
+
+## Lid close during streaming
+
+Moonlight Preview 0.0.10 watches the RG34XX-SP lid sensor during a stream. Closing the lid stops the transport and releases the local audio, renderer, and decoder. For Desktop, the engine also requests that the paired host end the session. After the engine exits, the frontend calls the installed NextUI suspend helper if the lid is still closed. On wake it reopens the app list for reconnection.
+
+The on-device event-loop check detected a simulated lid close during an idle wait. A local frontend check verified that the helper is called for a closed lid and skipped after a quick reopen. In the live test the handheld suspended, woke to the app list, and reconnected with picture, sound, and controller response. [Live lid and wake results](BENCHMARKS.md#rg34xx-sp-lid-close-and-wake)

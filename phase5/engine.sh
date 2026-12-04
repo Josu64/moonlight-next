@@ -1,0 +1,60 @@
+#!/bin/sh
+set -eu
+
+case "${1:-}" in
+    discover)
+        exec timeout -k 2 9 ./bin/moonlight discover
+        ;;
+    status)
+        exec timeout -k 2 12 ./bin/moonlight host-status -keydir "$MOONLIGHT_KEYDIR" -port "$3" "$2"
+        ;;
+    pair)
+        exec timeout -k 2 75 ./bin/moonlight pair -keydir "$MOONLIGHT_KEYDIR" -port "$3" -pin "$4" "$2"
+        ;;
+    list)
+        exec timeout -k 2 15 ./bin/moonlight list -keydir "$MOONLIGHT_KEYDIR" -port "$3" "$2"
+        ;;
+    playback-gain|restore-playback-gain)
+        [ "${DEVICE:-}" = rg34xxsp ] && [ "$(cat /proc/asound/card0/id)" = audiocodec ] || exit 1
+        export LD_LIBRARY_PATH="${MOONLIGHT_NEXTUI_LIBRARY_PATH:-}"
+        output=$(LC_ALL=C timeout -k 1 2 /bin/amixer -c 0 cget 'name=digital volume')
+        gain=$(printf '%s\n' "$output" | sed -n 's/^[[:space:]]*: values=\([0-9][0-9]*\)$/\1/p')
+        case "$gain" in ''|*[!0-9]*) exit 1 ;; esac
+        [ "$gain" -le 63 ] || exit 1
+        if [ "$1" = playback-gain ]; then
+            printf '%s\n' "$gain"
+            exit 0
+        fi
+
+        case "${2:-}" in ''|*[!0-9]*) exit 2 ;; esac
+        [ "$2" -le 63 ] || exit 2
+        # An interrupted ALSA stream can leave the codec at full digital gain.
+        if [ "$gain" -eq 63 ] && [ "$2" -ne 63 ]; then
+            [ "$(cat /proc/asound/card0/pcm0p/sub0/status)" = closed ] || exit 1
+            LC_ALL=C timeout -k 1 2 /bin/amixer -q -c 0 cset 'name=digital volume' "$2"
+            printf 'Restored playback gain after interrupted stream to %s.\n' "$2"
+        fi
+        ;;
+    stream)
+        unset MOONLIGHT_TEST_SECONDS MOONLIGHT_TEST_TRACE CEDARC_H264_PLUGIN MOONLIGHT_TEST_QUEUED
+        case "$6" in 0|1) ;; *) exit 2 ;; esac
+        case "$7" in auto|ffmpeg) ;; *) exit 2 ;; esac
+        input_before_render=${8:-0}
+        case "$input_before_render" in 0|1) ;; *) exit 2 ;; esac
+        export SDL_RENDER_VSYNC="$6" MOONLIGHT_CEDAR_UPLOAD=planar
+        export MOONLIGHT_INPUT_BEFORE_RENDER="$input_before_render"
+        export MOONLIGHT_END_SESSION_ON_DISCONNECT=1
+        export MOONLIGHT_SESSION_STATS_FD=3
+        if [ "$7" = auto ] && [ -r cedar/libawh264.so ]; then
+            cedar_dir="$PWD/cedar"
+            export CEDARC_H264_PLUGIN="$cedar_dir/libawh264.so"
+            export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$cedar_dir"
+            export MOONLIGHT_TEST_QUEUED=1
+        fi
+        exec ./bin/moonlight stream -verbose -platform sdl -codec h264 \
+            -width 720 -height 480 -fps 60 -bitrate "$5" -nosops \
+            -mapping "$XDG_DATA_DIRS/moonlight/gamecontrollerdb.txt" \
+            -keydir "$MOONLIGHT_KEYDIR" -port "$3" -app "$4" "$2"
+        ;;
+    *) exit 2 ;;
+esac

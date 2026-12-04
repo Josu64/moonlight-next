@@ -1,0 +1,160 @@
+diff --git a/src/main.c b/src/main.c
+index d31ba3e..d583a5d 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -47,6 +47,7 @@
+ #include <stdbool.h>
+ #include <string.h>
+ #include <unistd.h>
++#include <limits.h>
+ #include <sys/types.h>
+ #include <sys/socket.h>
+ #include <netinet/in.h>
+@@ -86,6 +87,25 @@ static int get_app_id(PSERVER_DATA server, const char *name) {
+ // The native frontend uses this exit status to distinguish a failed host cleanup.
+ enum { SESSION_END_FAILED = 20 };
+ 
++#ifdef HAVE_SDL
++static void report_session_stats(const struct sdl_session_stats *stats, long long rtt_ms) {
++  const char *output = getenv("MOONLIGHT_SESSION_STATS_FD");
++  if (!output || !stats->duration_ms)
++    return;
++  char *end;
++  long fd = strtol(output, &end, 10);
++  if (end == output || *end || fd <= STDERR_FILENO || fd > INT_MAX)
++    return;
++
++  // Emit one bounded record so the frontend never has to scan the stream log.
++  if (dprintf((int)fd, "moonlight-session-v1 %llu %lu %lu %lu %lu %s %lld\n",
++              (unsigned long long)stats->duration_ms,
++              stats->received, stats->presented, stats->dropped, stats->sequence_gaps,
++              sdl_session_decoder(), rtt_ms) < 0)
++    fprintf(stderr, "Could not send session summary.\n");
++}
++#endif
++
+ static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform system) {
+   int appId = get_app_id(server, config->app);
+   if (appId<0) {
+@@ -178,6 +198,9 @@ static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform syst
+   }
+ 
+   bool end_session = false;
++#ifdef HAVE_SDL
++  struct sdl_session_stats session_stats = {0};
++#endif
+   if (IS_EMBEDDED(system)) {
+     if (!config->viewonly)
+       evdev_start();
+@@ -188,14 +211,15 @@ static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform syst
+   #ifdef HAVE_SDL
+   else if (system == SDL) {
+     const char *end_on_disconnect = getenv("MOONLIGHT_END_SESSION_ON_DISCONNECT");
+-    bool user_disconnect = sdl_loop();
++    bool user_disconnect = sdl_loop(&session_stats);
+     end_session = user_disconnect && end_on_disconnect &&
+                   strcmp(end_on_disconnect, "1") == 0;
+   }
+   #endif
+ 
+   uint32_t rtt, variance;
+-  if (LiGetEstimatedRttInfo(&rtt, &variance))
++  bool rtt_known = LiGetEstimatedRttInfo(&rtt, &variance);
++  if (rtt_known)
+     printf("Network RTT estimate: %u ms (variance %u ms)\n", rtt, variance);
+   LiStopConnection();
+ #ifdef HAVE_SDL
+@@ -219,6 +243,10 @@ static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform syst
+   }
+ 
+   platform_stop(system);
++#ifdef HAVE_SDL
++  if (system == SDL)
++    report_session_stats(&session_stats, rtt_known ? (long long)rtt : -1);
++#endif
+   return status;
+ }
+ 
+diff --git a/src/sdl.c b/src/sdl.c
+index 06efa36..9a296ca 100644
+--- a/src/sdl.c
++++ b/src/sdl.c
+@@ -246,7 +246,7 @@ static bool handle_sdl_event(SDL_Event *event) {
+   return false;
+ }
+ 
+-bool sdl_loop(void) {
++bool sdl_loop(struct sdl_session_stats *stats) {
+   disconnect_requested = false;
+   SDL_Event event;
+   const bool trace_active = latency_trace_enabled();
+@@ -355,8 +355,16 @@ bool sdl_loop(void) {
+   const struct video_counts end = video_snapshot();
+   if (end_ms - window_start >= 500)
+     log_video_counts("Video window", &previous, &end, end_ms - window_start);
+-  if (end_ms > start_ms)
++  if (end_ms > start_ms) {
+     log_video_counts("Video summary", &start, &end, end_ms - start_ms);
++    *stats = (struct sdl_session_stats){
++      .duration_ms = end_ms - start_ms,
++      .received = end.received - start.received,
++      .presented = end.presented - start.presented,
++      .dropped = end.dropped - start.dropped,
++      .sequence_gaps = end.sequence_gaps - start.sequence_gaps,
++    };
++  }
+   report_stage("SDL texture upload", &upload_timing);
+   report_stage("SDL render copy and present", &present_timing);
+   sdlinput_log_activity();
+diff --git a/src/sdl.h b/src/sdl.h
+index 956963c..3792458 100644
+--- a/src/sdl.h
++++ b/src/sdl.h
+@@ -36,7 +36,13 @@
+ #define SDL_BUFFER_FRAMES 2
+ 
+ void sdl_init(int width, int height, bool fullscreen);
+-bool sdl_loop(void);
++struct sdl_session_stats {
++  uint64_t duration_ms;
++  unsigned long received, presented, dropped, sequence_gaps;
++};
++
++bool sdl_loop(struct sdl_session_stats *stats);
++const char *sdl_session_decoder(void);
+ void sdl_destroy(void);
+ bool sdl_cedar_nv12_available(void);
+ void sdl_record_decode_unit(uint32_t sequence);
+diff --git a/src/video/sdl.c b/src/video/sdl.c
+index 9a47a53..4d5c4fe 100644
+--- a/src/video/sdl.c
++++ b/src/video/sdl.c
+@@ -37,6 +37,11 @@ static void* ffmpeg_buffer;
+ static size_t ffmpeg_buffer_size;
+ static struct cedar_client *cedar;
+ static bool software_ready, software_needs_idr;
++static const char *session_decoder;
++
++const char *sdl_session_decoder(void) {
++  return session_decoder ? session_decoder : "unknown";
++}
+ static int stream_format, stream_width, stream_height;
+ 
+ static bool start_software_decoder(void) {
+@@ -69,6 +74,7 @@ static int sdl_setup(int videoFormat, int width, int height, int redrawRate, voi
+       return -1;
+     }
+   }
++  session_decoder = cedar ? "cedar" : "ffmpeg";
+   printf("Video decoder: %s\n", cedar ? "Cedar H.264 (low delay)" : "FFmpeg");
+ 
+   callback_frequency = SDL_GetPerformanceFrequency();
+@@ -132,6 +138,8 @@ static int sdl_submit_decode_unit(PDECODE_UNIT decodeUnit) {
+       cedar_client_close(cedar);
+       cedar = NULL;
+       software_ready = start_software_decoder();
++      if (software_ready)
++        session_decoder = "cedar-ffmpeg";
+       software_needs_idr = true;
+     }
+   }

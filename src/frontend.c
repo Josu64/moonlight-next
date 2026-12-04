@@ -1,0 +1,768 @@
+#define AP_IMPLEMENTATION
+#include "apostrophe.h"
+#define AP_WIDGETS_IMPLEMENTATION
+#include "apostrophe_widgets.h"
+
+#include "frontend-hosts.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+extern char **environ;
+
+enum {
+    APP_LIMIT = 128, HOST_UNPAIRED = 3, SESSION_STATS_FD = 3,
+    SESSION_END_FAILED = 20, SESSION_LID_CLOSED = 21, SESSION_LID_END_FAILED = 22
+};
+
+struct app_catalog {
+    struct moonlight_host *host;
+    char *titles[APP_LIMIT];
+    int count;
+};
+
+struct session_summary {
+    unsigned long long duration_ms;
+    unsigned long received, presented, dropped, sequence_gaps;
+    char decoder[20];
+    long long rtt_ms;
+    bool valid;
+};
+
+static const char engine[] = "./engine.sh";
+
+static int wait_for_child(pid_t child)
+{
+    int status;
+    pid_t result;
+    do {
+        result = waitpid(child, &status, 0);
+    } while (result < 0 && errno == EINTR);
+    if (result < 0 || !WIFEXITED(status))
+        return -1;
+    return WEXITSTATUS(status);
+}
+
+static int run_command(char *argv[])
+{
+    pid_t child;
+    int error = posix_spawn(&child, argv[0], NULL, NULL, argv, environ);
+    if (error) {
+        fprintf(stderr, "Could not start %s: %s\n", argv[0], strerror(error));
+        return -1;
+    }
+    return wait_for_child(child);
+}
+
+static int append_title(struct app_catalog *catalog, const char *title)
+{
+    for (int i = 0; i < catalog->count; ++i) {
+        if (strcmp(catalog->titles[i], title) == 0)
+            return 0;
+    }
+    if (catalog->count == APP_LIMIT)
+        return -1;
+    char *copy = strdup(title);
+    if (!copy)
+        return -1;
+    catalog->titles[catalog->count++] = copy;
+    return 0;
+}
+
+static void free_catalog(struct app_catalog *catalog)
+{
+    for (int i = 0; i < catalog->count; ++i)
+        free(catalog->titles[i]);
+    catalog->count = 0;
+}
+
+static int read_catalog(FILE *output, void *userdata)
+{
+    struct app_catalog *catalog = userdata;
+    char *line = NULL;
+    size_t capacity = 0;
+    int result = 0;
+    for (ssize_t length; (length = getline(&line, &capacity, output)) >= 0;) {
+        if (length > 0 && line[length - 1] == '\n')
+            line[--length] = '\0';
+        if (length > 0 && line[length - 1] == '\r')
+            line[--length] = '\0';
+        size_t digits = strspn(line, "0123456789");
+        if (digits > 0 && strncmp(line + digits, ". ", 2) == 0 && line[digits + 2]) {
+            if (append_title(catalog, line + digits + 2) < 0) {
+                result = -1;
+                break;
+            }
+        }
+    }
+    if (ferror(output))
+        result = -1;
+    free(line);
+    return result;
+}
+
+static int capture_engine(char *argv[], int output_fd,
+                          int (*parse)(FILE *, void *), void *userdata)
+{
+    int descriptors[2];
+    if (pipe(descriptors) != 0)
+        return -1;
+
+    posix_spawn_file_actions_t actions;
+    int result = posix_spawn_file_actions_init(&actions);
+    if (result != 0) {
+        close(descriptors[0]);
+        close(descriptors[1]);
+        return -1;
+    }
+
+    pid_t child;
+    result = posix_spawn_file_actions_addclose(&actions, descriptors[0]);
+    if (!result && descriptors[1] != output_fd)
+        result = posix_spawn_file_actions_adddup2(&actions, descriptors[1], output_fd);
+    if (!result && descriptors[1] != output_fd)
+        result = posix_spawn_file_actions_addclose(&actions, descriptors[1]);
+    if (!result)
+        result = posix_spawn(&child, engine, &actions, NULL, argv, environ);
+    posix_spawn_file_actions_destroy(&actions);
+    close(descriptors[1]);
+    if (result != 0) {
+        close(descriptors[0]);
+        fprintf(stderr, "Could not start the Moonlight engine: %s\n", strerror(result));
+        return -1;
+    }
+
+    FILE *output = fdopen(descriptors[0], "r");
+    if (output) {
+        result = parse(output, userdata);
+        fclose(output);
+    } else {
+        close(descriptors[0]);
+        result = -1;
+    }
+    int status = wait_for_child(child);
+    return result == 0 ? status : -1;
+}
+
+static int load_catalog(void *userdata)
+{
+    struct app_catalog *catalog = userdata;
+    char port[6];
+    snprintf(port, sizeof(port), "%u", catalog->host->port);
+    char *argv[] = { (char *)engine, "list", catalog->host->address, port, NULL };
+    int result = capture_engine(argv, STDOUT_FILENO, read_catalog, catalog);
+    if (result != 0)
+        free_catalog(catalog);
+    return result;
+}
+
+static bool start_ui(ap_config *config)
+{
+    if (ap_init(config) == AP_OK)
+        return true;
+    fprintf(stderr, "Could not open Moonlight: %s\n", ap_get_error());
+    return false;
+}
+
+static void show_message(const char *text)
+{
+    ap_footer_item footer = { .button = AP_BTN_A, .label = "OK", .is_confirm = true };
+    ap_message_opts message = { .message = text, .footer = &footer, .footer_count = 1 };
+    ap_confirm_result result;
+    ap_confirmation(&message, &result);
+}
+
+static int read_session_summary(FILE *output, void *userdata)
+{
+    struct session_summary *stats = userdata;
+    char line[192], extra;
+    if (fgets(line, sizeof(line), output) &&
+        sscanf(line, "moonlight-session-v1 %llu %lu %lu %lu %lu %19s %lld %c",
+               &stats->duration_ms, &stats->received, &stats->presented, &stats->dropped,
+               &stats->sequence_gaps, stats->decoder, &stats->rtt_ms, &extra) == 7 &&
+        stats->duration_ms > 0)
+        stats->valid = true;
+    return 0;
+}
+
+static void show_session_summary(const struct session_summary *stats,
+                                 const struct stream_settings *settings)
+{
+    const char *decoder = "Unknown";
+    if (strcmp(stats->decoder, "cedar") == 0)
+        decoder = "Cedar";
+    else if (strcmp(stats->decoder, "ffmpeg") == 0)
+        decoder = "FFmpeg";
+    else if (strcmp(stats->decoder, "cedar-ffmpeg") == 0)
+        decoder = "Cedar to FFmpeg";
+
+    char rtt[32] = "Unavailable";
+    if (stats->rtt_ms >= 0)
+        snprintf(rtt, sizeof(rtt), "%lld ms", stats->rtt_ms);
+    double seconds = stats->duration_ms / 1000.0;
+    char summary[320];
+    snprintf(summary, sizeof(summary),
+             "Session summary\n%s at %.3g Mbps requested\n"
+             "Received %.1f FPS  /  Presented %.1f FPS\n"
+             "Frames dropped before display %lu\nFrame sequence gaps %lu\n"
+             "Last network RTT %s",
+             decoder, settings->bitrate_kbps / 1000.0,
+             stats->received / seconds, stats->presented / seconds,
+             stats->dropped, stats->sequence_gaps, rtt);
+    show_message(summary);
+}
+
+static int read_playback_gain(FILE *output, void *userdata)
+{
+    char line[8], end;
+    int value;
+    if (!fgets(line, sizeof(line), output) ||
+        sscanf(line, "%d%c", &value, &end) != 2 || end != '\n' || value < 0 || value > 63)
+        return -1;
+    *(int *)userdata = value;
+    return 0;
+}
+
+static int stream_app(struct moonlight_host *host, char *title, struct session_summary *stats)
+{
+    char port[6], bitrate[6];
+    int playback_gain = -1;
+    const char *device = getenv("DEVICE");
+    if (device && strcmp(device, "rg34xxsp") == 0) {
+        char *read_gain[] = { (char *)engine, "playback-gain", NULL };
+        if (capture_engine(read_gain, STDOUT_FILENO, read_playback_gain, &playback_gain) != 0)
+            playback_gain = -1;
+    }
+
+    snprintf(port, sizeof(port), "%u", host->port);
+    snprintf(bitrate, sizeof(bitrate), "%u", host->settings.bitrate_kbps);
+    char *argv[] = { (char *)engine, "stream", host->address, port, title, bitrate,
+                     host->settings.vsync ? "1" : "0",
+                     host->settings.software_decoder ? "ffmpeg" : "auto",
+                     host->settings.input_before_render ? "1" : "0", NULL };
+    int status = capture_engine(argv, SESSION_STATS_FD, read_session_summary, stats);
+    fprintf(stderr, "Stream exited with status %d.\n", status);
+    if (status == -1 && playback_gain >= 0) {
+        char value[12];
+        snprintf(value, sizeof(value), "%u", (unsigned)playback_gain);
+        char *restore_gain[] = { (char *)engine, "restore-playback-gain", value, NULL };
+        if (run_command(restore_gain) != 0)
+            fprintf(stderr, "Could not restore playback gain after the stream ended unexpectedly.\n");
+    }
+    return status;
+}
+
+static int suspend_for_lid(void)
+{
+    const char *lid_path = getenv("MOONLIGHT_LID_STATE_PATH");
+    FILE *sensor = lid_path ? fopen(lid_path, "r") : NULL;
+    if (!sensor)
+        return 0;
+    int state = fgetc(sensor);
+    fclose(sensor);
+    if (state != '0')
+        return 0;
+
+    const char *system = getenv("SYSTEM_PATH");
+    char helper[PATH_MAX];
+    if (!system)
+        return -1;
+    int length = snprintf(helper, sizeof(helper), "%s/bin/suspend", system);
+    if (length < 0 || (size_t)length >= sizeof(helper))
+        return -1;
+
+    char *argv[] = {
+        "/bin/sh", "-c", "export LD_LIBRARY_PATH=\"$MOONLIGHT_NEXTUI_LIBRARY_PATH\"; exec \"$1\"",
+        "moonlight-suspend", helper, NULL
+    };
+    fprintf(stderr, "Stream released. Suspending with the NextUI helper.\n");
+    int status = run_command(argv);
+    fprintf(stderr, "NextUI suspend helper returned %d.\n", status);
+    return status;
+}
+
+static int choose_app(ap_config *config, struct app_catalog *catalog, bool preview)
+{
+    ap_list_item items[APP_LIMIT] = {0};
+    int selected = 0;
+    for (int i = 0; i < catalog->count; ++i) {
+        items[i].label = catalog->titles[i];
+        if (strcmp(items[i].label, "Desktop") == 0)
+            selected = i;
+    }
+
+    ap_status_bar_opts status = { .show_battery = true, .show_wifi = true };
+    ap_footer_item footer[] = {
+        { .button = AP_BTN_B, .label = "BACK" },
+        { .button = AP_BTN_A, .label = "STREAM", .is_confirm = true },
+    };
+    ap_list_opts options = ap_list_default_opts("Apps", items, catalog->count);
+    options.status_bar = &status;
+    options.footer = footer;
+    options.footer_count = SDL_arraysize(footer);
+    options.help_text = "Press Start + Select + L1 + R1 to end the session on the PC.";
+    while (true) {
+        options.initial_index = selected;
+        ap_list_result choice;
+        if (ap_list(&options, &choice) != AP_OK || choice.selected_index < 0 ||
+            choice.selected_index >= catalog->count)
+            return 0;
+        selected = choice.selected_index;
+        options.visible_start_index = choice.visible_start_index;
+        if (preview) {
+            struct session_summary sample = {
+                .duration_ms = 60000, .received = 3600, .presented = 3588, .dropped = 12,
+                .decoder = "cedar", .rtt_ms = 3,
+            };
+            show_session_summary(&sample, &catalog->host->settings);
+            continue;
+        }
+
+        ap_quit();
+        struct session_summary stats = {0};
+        int result = stream_app(catalog->host, catalog->titles[selected], &stats);
+        bool lid_closed = result == SESSION_LID_CLOSED || result == SESSION_LID_END_FAILED;
+        int sleep_status = lid_closed ? suspend_for_lid() : 0;
+        if (!start_ui(config))
+            return -1;
+        if (lid_closed) {
+            if (sleep_status != 0)
+                show_message("Stream closed. The handheld couldn't suspend.");
+            if (result == SESSION_LID_END_FAILED)
+                show_message("The PC did not confirm that the Desktop session ended.");
+            continue;
+        }
+        if (result == SESSION_END_FAILED)
+            show_message("Disconnected. The PC did not confirm that the session ended.");
+        else if (result != 0)
+            show_message("The stream ended with an error. Check the host and try again.");
+        if (stats.valid)
+            show_session_summary(&stats, &catalog->host->settings);
+    }
+}
+
+static int read_discovery(FILE *output, void *userdata)
+{
+    return read_host_entries(output, userdata);
+}
+
+static int discover_hosts(void *userdata)
+{
+    char *argv[] = { (char *)engine, "discover", NULL };
+    return capture_engine(argv, STDOUT_FILENO, read_discovery, userdata);
+}
+
+static int host_status(void *userdata)
+{
+    struct moonlight_host *host = userdata;
+    char port[6];
+    snprintf(port, sizeof(port), "%u", host->port);
+    char *argv[] = { (char *)engine, "status", host->address, port, NULL };
+    return run_command(argv);
+}
+
+static bool pairing_pin(char pin[5])
+{
+    FILE *random = fopen("/dev/urandom", "rb");
+    if (!random)
+        return false;
+    uint32_t value;
+    bool read;
+    do {
+        read = fread(&value, sizeof(value), 1, random) == 1;
+    } while (read && value >= UINT32_MAX - UINT32_MAX % 9000);
+    fclose(random);
+    if (read)
+        snprintf(pin, 5, "%04u", 1000 + value % 9000);
+    return read;
+}
+
+static int start_pairing(struct moonlight_host *host, char pin[5], pid_t *child)
+{
+    posix_spawnattr_t attributes;
+    posix_spawn_file_actions_t actions;
+    int result = posix_spawnattr_init(&attributes);
+    if (result != 0)
+        return result;
+    result = posix_spawn_file_actions_init(&actions);
+    if (result != 0) {
+        posix_spawnattr_destroy(&attributes);
+        return result;
+    }
+
+    result = posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP);
+    if (result == 0)
+        result = posix_spawnattr_setpgroup(&attributes, 0);
+    if (result == 0)
+        result = posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+
+    if (result == 0) {
+        char port[6];
+        snprintf(port, sizeof(port), "%u", host->port);
+        char *argv[] = { (char *)engine, "pair", host->address, port, pin, NULL };
+        result = posix_spawn(child, engine, &actions, &attributes, argv, environ);
+    }
+    posix_spawn_file_actions_destroy(&actions);
+    posix_spawnattr_destroy(&attributes);
+    return result;
+}
+
+static void cancel_pairing(pid_t child)
+{
+    kill(-child, SIGTERM);
+    Uint32 until = SDL_GetTicks() + 500;
+    while (!SDL_TICKS_PASSED(SDL_GetTicks(), until)) {
+        pid_t result = waitpid(child, NULL, WNOHANG);
+        if (result > 0 || (result < 0 && errno != EINTR))
+            return;
+        SDL_Delay(20);
+    }
+    kill(-child, SIGKILL);
+    wait_for_child(child);
+}
+
+static int pair_host(struct moonlight_host *host)
+{
+    char pin[5];
+    if (!pairing_pin(pin))
+        return AP_ERROR;
+
+    pid_t child;
+    int error = start_pairing(host, pin, &child);
+    if (error != 0) {
+        fprintf(stderr, "Could not start pairing: %s\n", strerror(error));
+        return AP_ERROR;
+    }
+
+    const char *message = "Enter this PIN on the PC's pairing page.";
+    TTF_Font *font = ap_get_font(AP_FONT_LARGE);
+    TTF_Font *pin_font = ap_get_font(AP_FONT_EXTRA_LARGE);
+    ap_footer_item footer = { .button = AP_BTN_B, .label = "CANCEL" };
+    const int width = ap_get_screen_width();
+    const int height = ap_get_screen_height();
+    while (true) {
+        int status;
+        pid_t result = waitpid(child, &status, WNOHANG);
+        if (result > 0)
+            return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? AP_OK : AP_ERROR;
+        if (result < 0 && errno != EINTR)
+            return AP_ERROR;
+
+        ap_input_event event;
+        while (ap_poll_input(&event)) {
+            if (event.pressed && event.button == AP_BTN_B) {
+                cancel_pairing(child);
+                return AP_CANCELLED;
+            }
+        }
+        ap_theme *theme = ap_get_theme();
+        ap_draw_background();
+        ap_draw_screen_title("Pair PC", NULL);
+        ap_draw_text_wrapped(font, message, AP_S(24), height / 3,
+                             width - AP_S(48), theme->text, AP_ALIGN_CENTER);
+        int pin_width = ap_measure_text(pin_font, pin);
+        ap_draw_text(pin_font, pin, (width - pin_width) / 2, height / 2, theme->text);
+        ap_draw_footer(&footer, 1);
+        ap_request_frame_in(100);
+        ap_present();
+    }
+}
+
+static int select_pc_to_add(struct host_list *found, struct moonlight_host *host)
+{
+    ap_list_item items[HOST_LIMIT + 1] = {0};
+    for (int i = 0; i < found->count; ++i) {
+        items[i].label = found->entries[i].label;
+        items[i].trailing_text = found->entries[i].address;
+    }
+    items[found->count].label = "Enter address";
+    ap_list_opts options = ap_list_default_opts("Add PC", items, found->count + 1);
+    ap_footer_item footer[] = {
+        { .button = AP_BTN_B, .label = "BACK" },
+        { .button = AP_BTN_A, .label = "SELECT", .is_confirm = true },
+    };
+    options.footer = footer;
+    options.footer_count = SDL_arraysize(footer);
+
+    ap_list_result choice;
+    if (ap_list(&options, &choice) != AP_OK || choice.selected_index < 0)
+        return AP_CANCELLED;
+    if (choice.selected_index < found->count) {
+        *host = found->entries[choice.selected_index];
+        return AP_OK;
+    }
+
+    ap_keyboard_result address = {0};
+    if (ap_keyboard("", "Enter a PC's IP address or hostname", AP_KB_URL, &address) != AP_OK)
+        return AP_CANCELLED;
+    if (!make_host(host, address.text, DEFAULT_HOST_PORT, NULL)) {
+        show_message("Enter a valid IP address or hostname.");
+        return AP_ERROR;
+    }
+    return AP_OK;
+}
+
+static int add_pc(const char *path, struct host_list *saved, bool preview)
+{
+    struct host_list found = {0};
+    if (preview) {
+        make_host(&found.entries[0], "192.0.2.20", DEFAULT_HOST_PORT, "Living Room PC");
+        found.count = 1;
+    } else {
+        ap_process_opts scanning = { .message = "Looking for PCs" };
+        if (ap_process_message(&scanning, discover_hosts, &found) != 0)
+            found.count = 0;
+    }
+
+    struct moonlight_host host = {0};
+    if (select_pc_to_add(&found, &host) != AP_OK)
+        return -1;
+
+    if (!preview) {
+        ap_process_opts checking = { .message = "Checking PC" };
+        int state = ap_process_message(&checking, host_status, &host);
+        if (state == HOST_UNPAIRED) {
+            int result = pair_host(&host);
+            if (result == AP_CANCELLED)
+                return -1;
+            if (result != AP_OK || ap_process_message(&checking, host_status, &host) != 0) {
+                show_message("Pairing failed or timed out. Check the PC and try again.");
+                return -1;
+            }
+        } else if (state != 0) {
+            show_message("Couldn't reach this PC. Check the address and try again.");
+            return -1;
+        }
+    }
+
+    int index = save_host(path, saved, &host);
+    if (index < 0)
+        show_message("Couldn't save the PC.");
+    return index;
+}
+
+static int show_apps(ap_config *config, struct moonlight_host *host, bool preview)
+{
+    struct app_catalog catalog = {.host = host};
+    int loaded;
+    if (preview) {
+        loaded = append_title(&catalog, "Steam Big Picture");
+        if (loaded == 0)
+            loaded = append_title(&catalog, "Desktop");
+    } else {
+        ap_process_opts loading = { .message = "Loading apps" };
+        loaded = ap_process_message(&loading, load_catalog, &catalog);
+    }
+
+    int result = 0;
+    if (loaded != 0)
+        show_message("Couldn't load apps. Check that the PC is online and paired.");
+    else if (catalog.count == 0)
+        show_message("The PC returned no apps.");
+    else
+        result = choose_app(config, &catalog, preview);
+    free_catalog(&catalog);
+    return result;
+}
+
+static int edit_stream_settings(const char *path, struct host_list *saved, int selected)
+{
+    struct moonlight_host host = saved->entries[selected];
+    enum { BITRATE, CUSTOM_BITRATE, VSYNC, DECODER, INPUT_BEFORE_RENDER };
+    static const unsigned int preset_rates[] = {4000, DEFAULT_BITRATE_KBPS, 12000};
+    unsigned int custom_rate = host.settings.bitrate_kbps;
+    int preset_index = SDL_arraysize(preset_rates);
+    for (size_t i = 0; i < SDL_arraysize(preset_rates); ++i)
+        if (preset_rates[i] == host.settings.bitrate_kbps)
+            preset_index = (int)i;
+
+    char custom_label[24];
+    ap_option presets[] = {
+        { .label = "4 Mbps (Low)" }, { .label = "8 Mbps (Balanced)" },
+        { .label = "12 Mbps (High)" }, { .label = custom_label },
+    };
+    ap_option switches[] = {{.label = "Off"}, {.label = "On"}};
+    ap_option decoders[] = {{.label = "Auto (Cedar)"}, {.label = "FFmpeg"}};
+    ap_options_item items[] = {
+        [BITRATE] = { .label = "Bitrate preset", .type = AP_OPT_STANDARD,
+                      .options = presets, .option_count = SDL_arraysize(presets),
+                      .selected_option = preset_index },
+        [CUSTOM_BITRATE] = { .label = "Set custom bitrate", .type = AP_OPT_CLICKABLE },
+        [VSYNC] = { .label = "VSync", .type = AP_OPT_STANDARD,
+                    .options = switches, .option_count = SDL_arraysize(switches),
+                    .selected_option = host.settings.vsync },
+        [DECODER] = { .label = "Decoder", .type = AP_OPT_STANDARD,
+                      .options = decoders, .option_count = SDL_arraysize(decoders),
+                      .selected_option = host.settings.software_decoder },
+        [INPUT_BEFORE_RENDER] = { .label = "Input before render", .type = AP_OPT_STANDARD,
+                                  .options = switches, .option_count = SDL_arraysize(switches),
+                                  .selected_option = host.settings.input_before_render },
+    };
+    ap_footer_item footer[] = {
+        { .button = AP_BTN_B, .label = "BACK" },
+        { .button = AP_BTN_START, .label = "SAVE", .is_confirm = true },
+    };
+    ap_options_list_opts options = {
+        .title = "Streaming settings", .items = items, .item_count = SDL_arraysize(items),
+        .footer = footer, .footer_count = SDL_arraysize(footer), .confirm_button = AP_BTN_START,
+    };
+    while (true) {
+        snprintf(custom_label, sizeof(custom_label), "%u kbps (Custom)", custom_rate);
+        ap_options_list_result choice;
+        if (ap_options_list(&options, &choice) != AP_OK)
+            return selected;
+        if (choice.action == AP_ACTION_CONFIRMED) {
+            int index = items[BITRATE].selected_option;
+            host.settings.bitrate_kbps = (size_t)index < SDL_arraysize(preset_rates)
+                ? preset_rates[index] : custom_rate;
+            host.settings.vsync = items[VSYNC].selected_option == 1;
+            host.settings.software_decoder = items[DECODER].selected_option == 1;
+            host.settings.input_before_render = items[INPUT_BEFORE_RENDER].selected_option == 1;
+            int saved_index = save_host_settings(path, saved, &host);
+            if (saved_index < 0)
+                show_message("Couldn't save streaming settings.");
+            return saved_index >= 0 ? saved_index : selected;
+        }
+        if (choice.action != AP_ACTION_SELECTED || choice.focused_index != CUSTOM_BITRATE)
+            return selected;
+
+        options.initial_selected_index = CUSTOM_BITRATE;
+        char initial[12];
+        snprintf(initial, sizeof(initial), "%u", custom_rate);
+        ap_keyboard_result bitrate = {0};
+        if (ap_keyboard(initial, "Bitrate in kbps. Press Start to apply.",
+                        AP_KB_NUMERIC, &bitrate) == AP_OK) {
+            if (parse_bitrate(bitrate.text, &custom_rate))
+                items[BITRATE].selected_option = SDL_arraysize(preset_rates);
+            else
+                show_message("Enter a bitrate from 1000 to 30000 kbps.");
+        }
+    }
+}
+
+static int select_saved_host(struct host_list *saved, int selected, bool *open_settings)
+{
+    ap_list_item items[HOST_LIMIT + 1] = {0};
+    for (int i = 0; i < saved->count; ++i) {
+        items[i].label = saved->entries[i].label;
+        items[i].trailing_text = saved->entries[i].address;
+    }
+    items[saved->count].label = "Add PC";
+    ap_status_bar_opts status = { .show_battery = true, .show_wifi = true };
+    ap_footer_item footer[] = {
+        { .button = AP_BTN_B, .label = "BACK" },
+        { .button = AP_BTN_A, .label = "OPEN", .is_confirm = true },
+        { .button = AP_BTN_X, .label = "SETTINGS" },
+    };
+    ap_list_opts options = ap_list_default_opts("Moonlight", items, saved->count + 1);
+    options.status_bar = &status;
+    options.footer = footer;
+    options.footer_count = saved->count > 0 ? SDL_arraysize(footer) : 2;
+    options.secondary_action_button = saved->count > 0 ? AP_BTN_X : AP_BTN_NONE;
+    options.initial_index = selected;
+    ap_list_result choice;
+    if (ap_list(&options, &choice) != AP_OK)
+        return -1;
+    *open_settings = choice.action == AP_ACTION_SECONDARY_TRIGGERED;
+    return choice.selected_index;
+}
+
+static int prepare_hosts(const char *path, struct host_list *saved)
+{
+    int loaded = load_host_list(path, saved);
+    if (loaded <= 0)
+        return loaded;
+
+    const char *legacy = getenv("MOONLIGHT_LEGACY_HOST");
+    struct moonlight_host host = {0};
+    if (!legacy || !legacy[0])
+        return 0;
+    if (!make_host(&host, legacy, DEFAULT_HOST_PORT, getenv("MOONLIGHT_LEGACY_LABEL")))
+        return -1;
+    return save_host(path, saved, &host) >= 0 ? 0 : -1;
+}
+
+static int check_apps(struct host_list *saved)
+{
+    if (saved->count == 0) {
+        puts("No saved PCs yet.");
+        return 0;
+    }
+    struct app_catalog catalog = {.host = &saved->entries[0]};
+    int result = load_catalog(&catalog);
+    printf("Saved PCs: %d. Host %s returned %d app(s).\n",
+           saved->count, catalog.host->address, catalog.count);
+    printf("Streaming settings: %u kbps, VSync %s, decoder %s, input before render %s.\n",
+           catalog.host->settings.bitrate_kbps,
+           catalog.host->settings.vsync ? "on" : "off",
+           catalog.host->settings.software_decoder ? "FFmpeg" : "auto",
+           catalog.host->settings.input_before_render ? "on" : "off");
+    for (int i = 0; i < catalog.count; ++i)
+        puts(catalog.titles[i]);
+    int status = result == 0 && catalog.count > 0 ? 0 : 1;
+    free_catalog(&catalog);
+    return status;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc > 2)
+        return 2;
+    const char *mode = argc == 2 ? argv[1] : "";
+    if (strcmp(mode, "--discover") == 0) {
+        struct host_list found = {0};
+        if (discover_hosts(&found) != 0)
+            return 1;
+        for (int i = 0; i < found.count; ++i)
+            printf("%s\t%u\t%s\n", found.entries[i].address, found.entries[i].port, found.entries[i].label);
+        return 0;
+    }
+
+    bool preview = strcmp(mode, "--preview") == 0;
+    bool check = strcmp(mode, "--check") == 0;
+    const char *path = preview ? NULL : getenv("MOONLIGHT_HOSTS");
+    if ((!preview && !path) || (mode[0] && !preview && !check))
+        return 2;
+
+    struct host_list saved = {0};
+    int prepared = 0;
+    if (preview) {
+        make_host(&saved.entries[0], "192.0.2.10", DEFAULT_HOST_PORT, "Streaming PC");
+        saved.count = 1;
+    } else {
+        prepared = prepare_hosts(path, &saved);
+    }
+    if (prepared < 0)
+        fprintf(stderr, "Could not load the saved PC list.\n");
+    if (check)
+        return prepared == 0 ? check_apps(&saved) : 1;
+
+    ap_config config = { .window_title = "Moonlight", .is_nextui = true };
+    if (!start_ui(&config))
+        return 1;
+    int exit_status = 0;
+    int selected = 0;
+    if (prepared < 0) {
+        show_message("Couldn't load the saved PCs.");
+        exit_status = 1;
+    }
+    bool open_settings;
+    while (exit_status == 0 && (selected = select_saved_host(&saved, selected, &open_settings)) >= 0) {
+        if (open_settings) {
+            if (selected < saved.count)
+                selected = edit_stream_settings(path, &saved, selected);
+        } else if (selected == saved.count) {
+            int added = add_pc(path, &saved, preview);
+            selected = added >= 0 ? added : saved.count;
+        } else if (show_apps(&config, &saved.entries[selected], preview) < 0) {
+            exit_status = 1;
+        }
+    }
+    ap_quit();
+    return exit_status;
+}

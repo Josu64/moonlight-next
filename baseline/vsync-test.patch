@@ -1,0 +1,22 @@
+diff --git a/src/sdl.c b/src/sdl.c
+index a83913f..5c1200f 100644
+--- a/src/sdl.c
++++ b/src/sdl.c
+@@ -102,8 +102,16 @@ void sdl_init(int width, int height, bool fullscreen) {
+   }
+ 
+   SDL_RendererInfo renderer_info;
+-  if (SDL_GetRendererInfo(renderer, &renderer_info) == 0)
++  if (SDL_GetRendererInfo(renderer, &renderer_info) == 0) {
+     printf("SDL video: %s / %s (%dx%d)\n", SDL_GetCurrentVideoDriver(), renderer_info.name, width, height);
++    const char *vsync_hint = SDL_GetHint(SDL_HINT_RENDER_VSYNC);
++    printf("SDL VSync: hint=%s renderer_flag=%u",
++           vsync_hint && *vsync_hint ? vsync_hint : "default",
++           (renderer_info.flags & SDL_RENDERER_PRESENTVSYNC) != 0 ? 1u : 0u);
++    if (strcmp(renderer_info.name, "opengles2") == 0)
++      printf(" swap_interval=%d", SDL_GL_GetSwapInterval());
++    putchar('\n');
++  }
+ 
+   bmp = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_YV12, SDL_TEXTUREACCESS_STREAMING, width, height);
+   if (!bmp) {

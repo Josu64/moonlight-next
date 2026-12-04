@@ -1,0 +1,185 @@
+diff --git a/src/sdl.c b/src/sdl.c
+index cd30424..a83913f 100644
+--- a/src/sdl.c
++++ b/src/sdl.c
+@@ -19,9 +19,13 @@
+ 
+ #ifdef HAVE_SDL
+ 
++#define _GNU_SOURCE
+ #include "sdl.h"
+ #include "input/sdl.h"
+ 
++#include <dlfcn.h>
++#include <stdlib.h>
++#include <string.h>
+ #include <Limelight.h>
+ 
+ static bool done;
+@@ -30,6 +34,9 @@ static int fullscreen_flags;
+ static SDL_Window *window;
+ static SDL_Renderer *renderer;
+ static SDL_Texture *bmp;
++static SDL_Texture *nv12_texture;
++static int (SDLCALL *update_nv_texture)(SDL_Texture *, const SDL_Rect *,
++                                       const Uint8 *, int, const Uint8 *, int);
+ 
+ static SDL_mutex *mutex;
+ static AVFrame *pending_frame;
+@@ -42,6 +49,37 @@ static struct video_counts counts;
+ static uint32_t last_video_sequence;
+ static int expected_width, expected_height;
+ 
++enum { RENDER_BUCKET_US = 100, RENDER_BUCKETS = 1000 };
++struct stage_timing {
++  Uint64 count, total_us;
++  unsigned histogram[RENDER_BUCKETS];
++};
++
++static void record_stage(struct stage_timing *timing, Uint64 elapsed, Uint64 frequency) {
++  Uint64 us = elapsed * 1000000 / frequency;
++  unsigned bucket = SDL_min(us / RENDER_BUCKET_US, RENDER_BUCKETS - 1);
++  timing->count++;
++  timing->total_us += us;
++  timing->histogram[bucket]++;
++}
++
++static void report_stage(const char *name, const struct stage_timing *timing) {
++  if (!timing->count)
++    return;
++  Uint64 target = (timing->count * 95 + 99) / 100;
++  Uint64 cumulative = 0;
++  unsigned bucket = 0;
++  while (bucket + 1 < RENDER_BUCKETS && (cumulative += timing->histogram[bucket]) < target)
++    ++bucket;
++  printf("%s: count=%llu mean_ms=%.3f p95_bucket_ms=%.1f\n", name,
++         (unsigned long long)timing->count, timing->total_us / (1000.0 * timing->count),
++         bucket * (RENDER_BUCKET_US / 1000.0));
++}
++
++bool sdl_cedar_nv12_available(void) {
++  return nv12_texture != NULL;
++}
++
+ void sdl_init(int width, int height, bool fullscreen) {
+   if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
+     fprintf(stderr, "Could not initialize SDL - %s\n", SDL_GetError());
+@@ -73,6 +111,24 @@ void sdl_init(int width, int height, bool fullscreen) {
+     exit(1);
+   }
+ 
++  const char *upload = getenv("MOONLIGHT_CEDAR_UPLOAD");
++  if (upload && strcmp(upload, "nv12") == 0 && getenv("CEDARC_H264_PLUGIN") &&
++      width == 720 && height == 480) {
++    update_nv_texture = dlsym(RTLD_DEFAULT, "SDL_UpdateNVTexture");
++    SDL_RendererInfo info;
++    if (update_nv_texture && SDL_GetRendererInfo(renderer, &info) == 0) {
++      for (Uint32 i = 0; i < info.num_texture_formats; ++i) {
++        if (info.texture_formats[i] == SDL_PIXELFORMAT_NV12) {
++          nv12_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_NV12,
++                                           SDL_TEXTUREACCESS_STREAMING, width, height);
++          break;
++        }
++      }
++    }
++    if (!nv12_texture)
++      fprintf(stderr, "SDL renderer could not initialize native NV12. Using planar upload.\n");
++  }
++
+   mutex = SDL_CreateMutex();
+   if (!mutex) {
+     fprintf(stderr, "Couldn't create mutex\n");
+@@ -119,7 +175,8 @@ void sdl_queue_frame(const AVFrame *frame) {
+   if (++counts.decoded == 1)
+     printf("Decoded video: %dx%d pixel_format=%d\n", frame->width, frame->height, frame->format);
+   if (frame->width != expected_width || frame->height != expected_height ||
+-      (frame->format != AV_PIX_FMT_YUV420P && frame->format != AV_PIX_FMT_YUVJ420P)) {
++      (frame->format != AV_PIX_FMT_YUV420P && frame->format != AV_PIX_FMT_YUVJ420P &&
++       !(frame->format == AV_PIX_FMT_NV12 && nv12_texture))) {
+     if (counts.decoded == 1)
+       fprintf(stderr, "The decoded frame does not match 8-bit 4:2:0 at the requested dimensions.\n");
+     ++counts.dropped;
+@@ -152,6 +209,8 @@ void sdl_queue_frame(const AVFrame *frame) {
+ 
+ void sdl_loop(void) {
+   SDL_Event event;
++  struct stage_timing upload_timing = {0}, present_timing = {0};
++  const Uint64 frequency = SDL_GetPerformanceFrequency();
+   Uint64 deadline = 0;
+   const char *limit = getenv("MOONLIGHT_TEST_SECONDS");
+   if (limit) {
+@@ -210,11 +269,20 @@ void sdl_loop(void) {
+           SDL_UnlockMutex(mutex);
+ 
+           if (frame) {
+-            if (SDL_UpdateYUVTexture(bmp, NULL, frame->data[0], frame->linesize[0],
+-                                     frame->data[1], frame->linesize[1],
+-                                     frame->data[2], frame->linesize[2]) == 0 &&
+-                SDL_RenderCopy(renderer, bmp, NULL, NULL) == 0) {
++            const bool nv12 = frame->format == AV_PIX_FMT_NV12;
++            SDL_Texture *texture = nv12 ? nv12_texture : bmp;
++            Uint64 upload_start = SDL_GetPerformanceCounter();
++            int uploaded = nv12
++               ? update_nv_texture(texture, NULL, frame->data[0], frame->linesize[0],
++                                   frame->data[1], frame->linesize[1])
++               : SDL_UpdateYUVTexture(texture, NULL, frame->data[0], frame->linesize[0],
++                                      frame->data[1], frame->linesize[1], frame->data[2], frame->linesize[2]);
++            Uint64 upload_end = SDL_GetPerformanceCounter();
++            if (uploaded == 0 && SDL_RenderCopy(renderer, texture, NULL, NULL) == 0) {
+               SDL_RenderPresent(renderer);
++              Uint64 present_end = SDL_GetPerformanceCounter();
++              record_stage(&upload_timing, upload_end - upload_start, frequency);
++              record_stage(&present_timing, present_end - upload_end, frequency);
+               ++counts.presented;
+             } else {
+               ++counts.render_errors;
+@@ -232,6 +300,8 @@ void sdl_loop(void) {
+     log_video_counts("Video window", &previous, &end, end_ms - window_start);
+   if (end_ms > start_ms)
+     log_video_counts("Video summary", &start, &end, end_ms - start_ms);
++  report_stage("SDL texture upload", &upload_timing);
++  report_stage("SDL render copy and present", &present_timing);
+   sdlinput_log_activity();
+ }
+ 
+@@ -241,6 +311,10 @@ void sdl_destroy(void) {
+     ++counts.dropped;
+   }
+   SDL_DestroyMutex(mutex);
++  if (nv12_texture) {
++    SDL_DestroyTexture(nv12_texture);
++    nv12_texture = NULL;
++  }
+   SDL_DestroyTexture(bmp);
+   SDL_DestroyRenderer(renderer);
+   SDL_DestroyWindow(window);
+diff --git a/src/sdl.h b/src/sdl.h
+index f11bb33..9fbb922 100644
+--- a/src/sdl.h
++++ b/src/sdl.h
+@@ -38,6 +38,7 @@
+ void sdl_init(int width, int height, bool fullscreen);
+ void sdl_loop(void);
+ void sdl_destroy(void);
++bool sdl_cedar_nv12_available(void);
+ void sdl_record_decode_unit(uint32_t sequence);
+ void sdl_queue_frame(const AVFrame *frame);
+ 
+diff --git a/src/video/sdl.c b/src/video/sdl.c
+index b190bc3..f4ba2db 100644
+--- a/src/video/sdl.c
++++ b/src/video/sdl.c
+@@ -54,9 +54,12 @@ static int sdl_setup(int videoFormat, int width, int height, int redrawRate, voi
+   software_needs_idr = false;
+   software_ready = false;
+   if (videoFormat == VIDEO_FORMAT_H264 && getenv("CEDARC_H264_PLUGIN")) {
+-    cedar = cedar_client_open(width, height, redrawRate);
++    bool nv12_upload = sdl_cedar_nv12_available();
++    cedar = cedar_client_open(width, height, redrawRate, nv12_upload);
+     if (!cedar)
+       fprintf(stderr, "Cedar unavailable. Falling back to FFmpeg.\n");
++    else
++      printf("Cedar texture upload: %s\n", nv12_upload ? "NV12" : "planar YUV420");
+   }
+   if (!cedar) {
+     software_ready = start_software_decoder();

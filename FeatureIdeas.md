@@ -1,0 +1,8 @@
+- A lid close behaviour option: Sleep or exit
+- Same for crahes: Sleep/Await or Exit
+- A stream recap option to show or not show
+- Stream options overlay menu
+  - Activated with the M button
+- A mouse option
+  - Replaces left stick with mouse
+  - R2 for Left click, R1 for Right click

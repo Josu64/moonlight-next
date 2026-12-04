@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Moonlight motion test</title>
+<style>
+  body { margin: 0; background: black; color: white; font: 16px system-ui; }
+  video { width: 100vw; height: 100vh; object-fit: contain; display: block; }
+  output, button { position: absolute; padding: .4em .6em; }
+  output { top: 0; left: 0; background: #000b; }
+  button { bottom: 0; right: 0; }
+</style>
+<video src="/moonlight-motion.mp4" loop muted playsinline></video>
+<output>Paused. Move this window to the virtual display.</output>
+<button type="button">Play fullscreen</button>
+<script>
+const video = document.querySelector('video');
+const status = document.querySelector('output');
+const play = document.querySelector('button');
+let frames = 0;
+let animationFrames = 0;
+let lastReport = performance.now();
+let lastFrames = 0;
+let lastAnimationFrames = 0;
+let lastDropped = 0;
+
+function renderedFrame(now, metadata) {
+    frames = metadata.presentedFrames;
+    video.requestVideoFrameCallback(renderedFrame);
+}
+
+function displayFrame() {
+    animationFrames++;
+    requestAnimationFrame(displayFrame);
+}
+
+if ('requestVideoFrameCallback' in video) {
+    video.requestVideoFrameCallback(renderedFrame);
+    requestAnimationFrame(displayFrame);
+} else {
+    play.disabled = true;
+    status.textContent = 'This browser does not expose video frame counts.';
+}
+
+play.addEventListener('click', async () => {
+    await document.documentElement.requestFullscreen();
+    await video.play();
+    play.hidden = true;
+});
+
+setInterval(() => {
+    const now = performance.now();
+    const seconds = (now - lastReport) / 1000;
+    const dropped = video.getVideoPlaybackQuality().droppedVideoFrames;
+    const sample = {
+        presented_fps: (frames - lastFrames) / seconds,
+        animation_fps: (animationFrames - lastAnimationFrames) / seconds,
+        dropped: dropped - lastDropped,
+        playback_seconds: video.currentTime,
+        paused: video.paused,
+        visible: !document.hidden,
+        fullscreen: Boolean(document.fullscreenElement),
+        screen_width_css: screen.width,
+        screen_height_css: screen.height,
+        device_pixel_ratio: devicePixelRatio
+    };
+    lastReport = now;
+    lastFrames = frames;
+    lastAnimationFrames = animationFrames;
+    lastDropped = dropped;
+    if (!video.paused) {
+        status.textContent = sample.presented_fps.toFixed(1) + ' FPS from the browser';
+        fetch('/metrics', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(sample)
+        }).catch(() => {});
+    }
+}, 2000);
+</script>
+</html>

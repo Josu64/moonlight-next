@@ -1,0 +1,152 @@
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+# shellcheck source=scripts/adb-target.sh
+. "$root/scripts/adb-target.sh"
+
+tools=/mnt/SDCARD/Tools/h700
+pak="$tools/Moonlight Preview.pak"
+system=/mnt/SDCARD/.system/h700
+userdata=/mnt/SDCARD/.userdata/h700
+action=${1:-}
+
+case "$action" in
+    install)
+        host=${2:-}
+        label=${3:-$host}
+        case "$host" in
+            -*|.*|*[!a-zA-Z0-9.-]*)
+                echo 'Supply the initial host as an IPv4 address or DNS name.' >&2; exit 2 ;;
+        esac
+        [ "${#host}" -le 253 ] && [ "${#label}" -le 127 ] || exit 2
+        ;;
+    update|check|discover|logs|package) ;;
+    *) echo 'Usage: frontend-device.sh install [HOST [NAME]] | update | check | discover | logs | package' >&2; exit 2 ;;
+esac
+
+if [ "$action" != package ]; then
+    find_adb
+    require_target
+    device_shell "test -x '$system/bin/nextval.elf' && test -d '$tools'" >/dev/null
+    case "$action" in
+        check|discover)
+            device_shell "PLATFORM=h700 SDCARD_PATH=/mnt/SDCARD SYSTEM_PATH='$system' \
+USERDATA_PATH='$userdata' '$pak/launch.sh' --$action"
+            exit
+            ;;
+        logs)
+            device_shell "cat '$userdata/logs/moonlight-preview.txt'"
+            exit
+            ;;
+    esac
+fi
+
+runtime="$root/build/baseline"
+frontend="$root/build/phase5"
+vendor="$root/build/phase3/vendor"
+test -x "$runtime/bin/moonlight"
+test -x "$frontend/moonlight-frontend"
+if [ "$action" = install ] && device_shell "test -e '$pak'" >/dev/null; then
+    echo 'Moonlight Preview is already installed.' >&2
+    exit 1
+fi
+
+local_stage=$(mktemp -d "$root/build/.moonlight-preview.XXXXXX")
+remote_stage=
+cleanup() {
+    rm -rf "$local_stage"
+    if [ -n "$remote_stage" ]; then
+        device_shell "if [ -d '$remote_stage/previous' ] && [ -d '$remote_stage/pak' ]; then
+    echo 'Kept interrupted update at $remote_stage' >&2
+else
+    rm -rf '$remote_stage'
+fi"
+    fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+
+source_pak="$local_stage/pak"
+mkdir -p "$source_pak/bin"
+install -m 755 "$root/phase5/launch.sh" "$root/phase5/engine.sh" "$source_pak/"
+cp "$root/phase5/pak.json" "$source_pak/"
+if [ "$action" = install ] && [ -n "$host" ]; then
+    printf '%s\n' "$host" > "$source_pak/host"
+    printf '%s\n' "$label" > "$source_pak/host-label"
+fi
+ln -s "$runtime/bin/moonlight" "$frontend/moonlight-frontend" "$source_pak/bin/"
+ln -s "$runtime/lib" "$runtime/share" "$source_pak/"
+cp -R "$runtime/licenses" "$source_pak/licenses"
+cp "$frontend/apostrophe-license.txt" "$source_pak/licenses/"
+if [ "$action" != package ] && [ -d "$vendor" ]; then
+    manifest="$root/phase3/trimui-v1.1.1.sha256"
+    (cd "$vendor" && shasum -a 256 -c "$manifest")
+    mkdir "$source_pak/cedar"
+    while read -r _ library; do
+        ln -s "$vendor/$library" "$source_pak/cedar/"
+    done < "$manifest"
+fi
+
+archive="$local_stage/pak.tar.gz"
+if [ "$action" = package ]; then
+    version=$(python3 -c '
+import json
+import re
+import sys
+with open(sys.argv[1]) as metadata:
+    version = json.load(metadata)["version"]
+if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+    sys.exit("Invalid Pak version")
+print(version)
+' "$source_pak/pak.json")
+    cp "$runtime/build-packages.txt" "$source_pak/licenses/build-packages.txt"
+    package_name="Moonlight Preview.pak"
+    mv "$source_pak" "$local_stage/$package_name"
+    COPYFILE_DISABLE=1 tar -chzf "$archive" -C "$local_stage" "$package_name"
+    package="$root/build/Moonlight-Preview-$version-h700.tar.gz"
+    mv -f "$archive" "$package"
+    shasum -a 256 "$package"
+    exit
+fi
+
+COPYFILE_DISABLE=1 tar -chzf "$archive" -C "$local_stage" pak
+checksum=$(shasum -a 256 "$archive")
+candidate=$(device_shell "mktemp -d '$tools/.moonlight-preview.XXXXXX'")
+case "$candidate" in
+    "$tools"/.moonlight-preview.[a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9])
+        remote_stage=$candidate
+        ;;
+    *) echo 'Unexpected staging path on the handheld.' >&2; exit 1 ;;
+esac
+
+device_adb push "$archive" "$remote_stage/pak.tar.gz"
+device_shell "set -e
+cd '$remote_stage'
+printf '%s  %s\\n' '${checksum%% *}' pak.tar.gz | sha256sum -c -
+tar -xzf pak.tar.gz
+test -x pak/launch.sh
+test -x pak/engine.sh
+test -x pak/bin/moonlight
+test -x pak/bin/moonlight-frontend
+if [ '$action' = update ]; then
+    test -x '$pak/bin/moonlight-frontend'
+    test -r '$pak/licenses/apostrophe-license.txt'
+    if pidof moonlight moonlight-frontend >/dev/null; then
+        echo 'Exit Moonlight before updating the Pak.' >&2
+        exit 1
+    fi
+    for file in host host-label; do
+        if [ -f \"$pak/\$file\" ]; then cp \"$pak/\$file\" \"pak/\$file\"; fi
+    done
+    mv -T '$pak' previous
+    if ! mv -nT pak '$pak' || [ -e pak ]; then
+        if [ ! -e '$pak' ]; then mv -nT previous '$pak'; fi
+        exit 1
+    fi
+else
+    mv -nT pak '$pak'
+fi
+test ! -e pak"
+printf '%s\n' 'Tools → Moonlight Preview is ready.'

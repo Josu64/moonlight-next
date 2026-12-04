@@ -1,0 +1,92 @@
+# Roadmap
+
+## Phase 0 exit criteria
+
+- [x] Verify USB ADB shell and record the Mac's build tools.
+- [x] Record firmware, executable ABI and loader, display, video interfaces, library inventory, input enumeration, and audio playback devices on the handheld.
+- [x] Run a reproducible read-only probe and save the results locally.
+- [x] Identify and review pinned references and licenses. Select the provisional software baseline and order the decoder experiments.
+- [x] Identify a concrete container image and target ABI for the first Linux build.
+
+## Phase 1 acceptance
+
+- [x] Pin and run the ARM64 H700 toolchain from macOS.
+- [x] Compile and inspect a minimal dynamically linked AArch64 program.
+- [x] Execute the verified binary on the handheld from `/tmp` and capture its output and exit status.
+- [x] Add repeatable build, deployment, and log commands and deploy the smoke-test Pak.
+- [x] Open **Tools → Moonlight** and verify the launcher environment, userdata write, and return to NextUI.
+
+See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details.
+
+## Phase 2 acceptance
+
+- [x] Discover the Windows streaming host from the handheld via IPv4 mDNS and verify the GameStream endpoint.
+- [x] Build and start the H.264 software client against NextUI's SDL2 on the handheld.
+- [x] Pair the handheld with the streaming host and list apps.
+- [x] Start a 720 × 480, 60 FPS-requested session, decode 720 × 480 video, and open 48 kHz stereo playback.
+- [x] Capture frame counts and network RTT, record the initial presentation rate, and verify client disconnect.
+- [x] Confirm visible motion and audible playback on the handheld.
+- [x] Verify the Windows virtual capture display mode.
+- [x] Verify streamed gamepad response in Windows using `joy.cpl`.
+- [x] Run a continuous-motion sample and measure incoming, decoded, and presented frame rates.
+
+## Phase 3 acceptance
+
+- [x] Verify an H700-compatible Cedar runtime, H.264 plugin, and ABI against the installed firmware.
+- [x] Decode the prerecorded 720 × 480 H.264 fixture and verify all visible output bytes against software.
+- [x] Measure frame availability, CPU, drain, and repeated process cleanup.
+- [x] Remove the one-picture delay and verify every output before end-of-stream drain.
+- [x] Connect Cedar to the streaming engine and verify automatic fallback to FFmpeg.
+- [x] Validate Cedar buffer cleanup across 20 in-process reopen cycles and a 90-second continuous test.
+- [ ] Measure end-to-end latency and power against FFmpeg with matched live motion.
+
+## Phase 4 latency baseline
+
+- [x] Prepare a controller-triggered stimulus and high-speed recording protocol.
+- [x] Record and compare button-to-screen latency for Cedar and FFmpeg. The 240 FPS click-to-screen baseline measured a 150 ms median for both decoders over 21 taps each. See [the camera comparison](BENCHMARKS.md#december-3-2026-camera-comparison).
+- [x] Verify native SDL NV12 color output on the RG34XX-SP and expose an opt-in Cedar upload mode.
+- [x] Measure direct NV12 upload against a fresh Cedar planar run. The 240 FPS medians were 141.7 ms for NV12 and 139.6 ms for planar. See [the upload comparison](BENCHMARKS.md#cedar-planar-and-nv12-upload-comparison).
+- [x] Compare VSync on and off with queued Cedar, planar upload, and the same controller fixture. Both measured a 150 ms median at 240 FPS. See [the VSync comparison](BENCHMARKS.md#cedar-vsync-comparison).
+- [x] Trace button input through the Windows fixture and back to SDL presentation in a live session. All 30 trials matched, with an 89.26 ms median from kernel input to SDL present return. See [the software trace results](BENCHMARKS.md#software-latency-trace).
+- [x] Run the SDL loop and Windows capture probes together. All 25 trials matched, with a 46.10 ms median from Windows input observation to the WGC callback. SDL present overlapped 85.2% of the summed handheld input dispatch wait. See [the matched run](BENCHMARKS.md#matched-handheld-and-windows-run).
+- [x] A/B the bounded SDL input batch before rendering. The test build passed the event-ordering check on the handheld. The first comparison matched 25 taps per mode and reduced dispatch p95 by 29.50 ms. See [the comparison results](BENCHMARKS.md#input-before-render-comparison).
+
+## Phase 5 native frontend
+
+- [x] Build and install the H700 frontend preview and list apps from the paired Windows PC using the deployed client.
+- [x] Verify the Desktop flow from the native frontend through stream exit and return to the app list.
+- [x] Verify that the live Desktop disconnect chord clears the resumable session on Windows. The paired host reported idle after the live test.
+- [x] Build and install host discovery, manual address entry, PIN setup, and a saved host list. Verify migration and paired versus unpaired host status on the device.
+- [x] Complete a live PIN pairing from an isolated test identity and verify a fresh frontend process loads the saved PC and its app list.
+- [x] Build and install per-PC streaming settings and a post-session performance summary.
+- [x] Verify a changed profile persists and the summary reports a live handheld session. The 4 Mbps Desktop run confirmed the engine request and the on-device Cedar summary.
+  - **Input before render** is available per PC in version 0.0.11. [Optimization notes](CEDAR_OPTIMIZATION.md#input-before-render)
+
+## Phase 6 packaging and reliability
+
+- [x] Reproduce SDL audio backlog on the handheld and verify a bounded playback queue with paced and burst delivery. [Audio bench results](BENCHMARKS.md#sdl-audio-playback-queue-recovery)
+- [x] Test audio and video sync through a live Wi-Fi dropout and recovery. The stream recovered in sync in the reported run. [Live and bench results](BENCHMARKS.md#sdl-audio-playback-queue-recovery)
+- [x] Integrate lid detection and handoff to the installed NextUI suspend helper after stream teardown. [Lid behavior](UI.md#lid-close-during-streaming)
+- [x] Verify a physical lid close, wake to the app list, and a fresh stream after wake with regular input scheduling. The handheld suspended and resumed, Windows cleared the original Desktop session, and picture, sound, and controls worked after reconnecting. [Live lid and wake results](BENCHMARKS.md#rg34xx-sp-lid-close-and-wake)
+- [x] Run the input-before-render comparison in reverse order. Dispatch p95 improved by 31.23 ms with similar pacing during the taps. [Benchmark results](BENCHMARKS.md#input-before-render-comparison)
+- [x] Compare sustained gameplay with both input modes and install the per-PC opt-in. The tester preferred input-before-render. Windows virtual display recovery occurred in both modes. [Gameplay follow-up](BENCHMARKS.md#sustained-gameplay-follow-up)
+- [x] Recover Cedar resources after three forced decoder exits and verify a fresh decode on the same handheld. [Abrupt exit results](BENCHMARKS.md#cedar-abrupt-process-exit)
+- [x] Build a clean-install FFmpeg archive and verify its dependencies and empty-profile startup on the handheld. [Local install archive](BUILD.md#local-install-archive)
+- [x] Force a live Desktop engine exit and verify frontend recovery and reconnection. ION, PCM, and framebuffer recovered immediately. [Live crash results](BENCHMARKS.md#live-desktop-engine-crash)
+- [x] Verify codec gain, mixer, and playback resource restoration before reconnecting after a forced exit in 0.0.12. [Live crash results](BENCHMARKS.md#live-desktop-engine-crash)
+- [x] Validate picture, sound, controller input, and clean shutdown from the FFmpeg install archive. [Live archive results](BENCHMARKS.md#install-archive-streaming)
+- [ ] Verify that the 0.0.13 quit chord ends a live non-Desktop session and that the paired host returns to idle.
+- [x] Prepare and verify the matching source and notices for a potential public release. [Package provenance](RESEARCH.md#phase-6-package-provenance)
+
+## Open questions in priority order
+
+1. How much do Cedar's lower CPU demand and the SDL upload path change live power and input-to-photon latency?
+2. Can the display layer accept the decoded YUV format and memory layout, and what event proves buffer retirement? Measure physical panel cadence before committing to a pacing strategy.
+3. Which decoder and renderer paths sustain the stream target without growing queues? Establish a repeatable software baseline while investigating Cedar.
+4. Which built-in button events and ALSA settings should the engine use? Confirm controls, 48 kHz stereo, and audio buffer limits on-device.
+5. What conditions reproduce the earlier ~33 FPS host output? The repeat reached 60 FPS from WGC to the handheld. If the slowdown recurs, match the helper's retrieval and publication counters to host sends and handheld receives before restarting either device. See [the streaming benchmarks](BENCHMARKS.md#windows-capture-helper-counters).
+6. Does the frontend inherit the installed theme and preserve launcher behavior through pairing, streaming, lid closure, and wake?
+
+Phase 2 delivers a functional stream with telemetry. Phase 3 proves hardware decoding and integrates it. Phases 4–6 cover pacing and latency, native frontend integration, and packaging and reliability.
+
+The [Cedar optimization notes](CEDAR_OPTIMIZATION.md) track deferred presentation experiments and the input-before-render follow-up.

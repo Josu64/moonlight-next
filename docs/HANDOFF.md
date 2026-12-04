@@ -1,0 +1,45 @@
+# Moonlight Pak handoff
+
+Updated December 3, 2026. Start with [AGENTS.md](../AGENTS.md), the [development plan](../DevelopmentPlan.md), [hardware findings](HARDWARE.md), and the [roadmap](ROADMAP.md).
+
+## Resume here
+
+**Phase 6 local checks are complete.** `Tools → Moonlight Preview` 0.0.12 is installed beside the smoke Pak. The live crash repeat confirmed immediate codec gain and mixer recovery and a clean Desktop reconnect. The FFmpeg install archive passed live streaming, and the matching sources and notices are assembled for review. Both archives are in `build/`. The saved 4 Mbps profile has **Input before render** off until the tester opts in. The live lid test passed with regular scheduling. [Live Desktop crash results](BENCHMARKS.md#live-desktop-engine-crash) · [Live archive results](BENCHMARKS.md#install-archive-streaming) · [Package provenance](RESEARCH.md#phase-6-package-provenance)
+
+1. **Mac-to-Windows SSH is ready.** On the Mac, `rtk proxy ssh moonlight-windows whoami` authenticated with the dedicated key and returned the Windows account. The alias checks the Ed25519 host key verified against the fingerprint shown on Windows. Verified `scp` by downloading `diagnostics/controller-capture/out/cedar-joint-05.csv` from the Windows project and comparing it byte for byte with the Mac's baseline copy.
+2. If SSH times out, compare the Windows LAN address with the local SSH alias configuration. The Windows firewall rule `Moonlight-SSH-From-Mac` permits inbound TCP 22 from the Mac's configured LAN address.
+3. Keep the main Codex chat on the Mac for USB ADB and use SSH for Windows commands, builds, and log transfer. The on-demand Windows task `Moonlight-Capture-Probe` passed its owned-window WGC self-test and the `cedar-joint-06` live pilot. The first scored trial matched in Windows and on the handheld. Assign a fresh output name before starting another run. The calibrated fixture is staged in the probe's Windows `out` directory. [SSH probe runbook](BUILD.md#launch-the-windows-probe-over-ssh)
+
+## Verified project state
+
+- The target is an RG34XX-SP on Base OS 1.4.0, NextUI `NextUI-20261013-0` at `39a06de`, Linux 4.9.170 AArch64, and glibc 2.35. USB ADB, the build toolchain, and the development smoke Pak work. The streaming client is available both through the temporary benchmark helper and inside the native frontend preview Pak. Distribution packaging is later work.
+- Moonlight Embedded 2.7.1 at `33142e5` pairs with Vibepollo 2.18.9 and streams Desktop at 720 × 480, 60 FPS, H.264, 8 Mbps. Picture, stereo audio, and handheld input worked. The host uses WGC and NVENC on a managed 720 × 480 virtual display, observed at 240 Hz. A repeat with continuous motion sustained about 60 FPS through capture and delivery. The original roughly 33 FPS session remains unexplained. [Streaming evidence](BENCHMARKS.md#windows-capture-helper-counters)
+- Low-delay Cedar uses the locally extracted, hash-verified TrimUI Smart Pro v1.1.1 runtime. The `IS_MIRACAST_STREAM` flag removed the one-picture hold. The reference decode matched all NV12 pixels against FFmpeg, buffer lifecycle tests passed, and an injected Cedar failure resumed playback through FFmpeg. Keep the vendor libraries in ignored `build/phase3/vendor/`. [Cedar evidence](BENCHMARKS.md#cedar-low-delay-output-and-live-streaming)
+- Use **queued Cedar, planar SDL upload, VSync off** as the latency comparison configuration. Native NV12 is available as an opt-in and preserves interleaved chroma through one CPU copy. In the matched camera test, medians were 139.6 ms planar and 141.7 ms NV12. The VSync A/B measured 150 ms median in each mode. [NV12 and VSync results](BENCHMARKS.md#cedar-planar-and-nv12-upload-comparison)
+
+## Latest latency evidence
+
+The first input-before-render A/B matched 25 trials per mode. Enabling the bounded input batch reduced kernel-to-dispatch p95 from 43.69 to 14.19 ms and median kernel-to-SDL-present-return from 85.53 to 71.07 ms. Median presentation in the matched active windows was about 59.5 FPS in each pass. The mode remains opt-in. [A/B results](BENCHMARKS.md#input-before-render-comparison)
+
+The calibrated live run matched **all 25 scored taps** across Firefox, Windows XInput/WGC, and the handheld. The fixture uses idle marker ID 0 to confirm **Fixture ready**, then one scored tap to confirm **Pilot ready**. The built-in physical A is reported as SDL button 1 and reaches Windows as logical **XInput B**. Current Windows observer source, build script, and executable are under `diagnostics/controller-capture/` in the Windows project folder.
+
+| Interval | Median | p95 |
+| --- | ---: | ---: |
+| Handheld kernel event to SDL input dispatch | 6.72 ms | 23.74 ms |
+| Windows XInput to WGC callback with the marker | 46.10 ms | 49.50 ms |
+| Handheld first video packet to SDL present return | 26.20 ms | 32.31 ms |
+| Handheld kernel event to SDL present return | 76.56 ms | 103.48 ms |
+
+SDL present overlapped **85.2%** of the summed handheld input-dispatch interval. In the preceding 26-tap pass, the five slowest dispatches overlapped three present calls each. This points to input handling around rendering as a useful next A/B. Time inside present can include queued GPU work and buffer swap.
+
+Windows compositor timestamps fell outside the observer's validation window, so all 25 Windows measurements use **callback time from a separate WGC capture session**. Vibepollo's 0.80 ms median host processing statistic measures a later, narrower interval. Keep these endpoints distinct from each other and from the earlier roughly 150 ms camera measurements of mechanical click to screen light. [Full results](BENCHMARKS.md#matched-handheld-and-windows-run) · [Joined rows](../build/phase4/cedar-joint-05-analysis.csv)
+
+## Next engineering pass
+
+- The 0.0.11 build passed local tests for settings navigation, migration, persistence, and both engine modes. The installed H700 frontend read the existing profile and an isolated enabled copy and retrieved four apps with each. The temporary test Pak is archived under `.moonlight-input-test-20261203` inside the handheld's H700 Tools directory with both gameplay logs. Filtered logs are under ignored `build/phase6/input-gameplay/` on the Mac. The Windows observer task has the already-used `cedar-input-before-render-control-02` stem.
+- The Phase 6 headless Cedar probe recovered its ION allocations after three abrupt exits and decoded the full 120-frame fixture in a fresh process. The FFmpeg archive `build/Moonlight-Preview-0.0.12-h700.tar.gz` passed empty-profile startup, both ELF dependency closures, and a live Desktop stream. The temporary test entry is archived under `.moonlight-package-test-20261203` in the H700 Tools directory. [Decoder abrupt exit](BENCHMARKS.md#cedar-abrupt-process-exit) · [Local archive](BUILD.md#local-install-archive)
+- The matching source-preparation bundle is `build/Moonlight-Preview-0.0.12-source-prep.tar.gz`. Its runtime hashes and Ubuntu source package references were verified against the tested build. The live crash repeat logs are in `build/phase6/live-crash/retry/`, and package stream logs are in `build/phase6/package-live/`. Publishing requires maintainer approval.
+- To narrow the Windows interval, measure XInput to fixture observation and fixture update to capture with compatible timing on the host. Stock Vibepollo Info logs provide cadence aggregates. The separate WGC observer measures input through its own callback. Isolating each stage in Vibepollo's path needs aligned endpoints from that pipeline.
+- Use [the software trace runbook](BUILD.md#software-latency-trace). The Mac entry points are `rtk make baseline`, `rtk ./scripts/baseline-device.sh check`, and `scripts/analyze-latency-trace.py`. Keep raw logs, browser exports, recordings, vendor libraries, and credentials out of Git.
+
+Prepare hands-on tests before ending the turn and wait for a fresh **Ready** before starting each pass. Unattended handheld checks may proceed directly. If ADB disconnects, request a reconnect and continue work that can run locally.

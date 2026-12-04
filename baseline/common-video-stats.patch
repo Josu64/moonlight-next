@@ -1,0 +1,63 @@
+diff --git a/src/Limelight.h b/src/Limelight.h
+index f0593c1..e73a36b 100644
+--- a/src/Limelight.h
++++ b/src/Limelight.h
+@@ -869,6 +869,9 @@ int LiFindExternalAddressIP4(const char* stunServer, unsigned short stunPort, un
+ // if CAPABILITY_DIRECT_SUBMIT is not set for the video renderer.
+ int LiGetPendingVideoFrames(void);
+ 
++// Counters for the NextUI development benchmark, reset per connection.
++void LiGetBenchmarkVideoCounts(unsigned int* reassembled, unsigned int* queueOverflows);
++
+ // Returns the number of queued audio frames ready for delivery. Only relevant
+ // if CAPABILITY_DIRECT_SUBMIT is not set for the audio renderer. For most uses,
+ // LiGetPendingAudioDuration() is probably a better option than this function.
+diff --git a/src/VideoDepacketizer.c b/src/VideoDepacketizer.c
+index 866a96e..a9ec057 100644
+--- a/src/VideoDepacketizer.c
++++ b/src/VideoDepacketizer.c
+@@ -1,4 +1,5 @@
+ #include "Limelight-internal.h"
++#include <stdatomic.h>
+ 
+ // Uncomment to test 3 byte Annex B start sequences with GFE
+ //#define FORCE_3_BYTE_START_SEQUENCES
+@@ -56,6 +57,13 @@ static bool idrFrameProcessed;
+ static unsigned int consecutiveFrameDrops;
+ 
+ static LINKED_BLOCKING_QUEUE decodeUnitQueue;
++static atomic_uint benchmarkReassembled;
++static atomic_uint benchmarkQueueOverflows;
++
++void LiGetBenchmarkVideoCounts(unsigned int* reassembled, unsigned int* queueOverflows) {
++    *reassembled = atomic_load_explicit(&benchmarkReassembled, memory_order_relaxed);
++    *queueOverflows = atomic_load_explicit(&benchmarkQueueOverflows, memory_order_relaxed);
++}
+ 
+ typedef struct _BUFFER_DESC {
+     char* data;
+@@ -85,6 +93,8 @@ typedef struct _LENTRY_INTERNAL {
+ 
+ // Init
+ void initializeVideoDepacketizer(int pktSize) {
++    atomic_store_explicit(&benchmarkReassembled, 0, memory_order_relaxed);
++    atomic_store_explicit(&benchmarkQueueOverflows, 0, memory_order_relaxed);
+     LbqInitializeLinkedBlockingQueue(&decodeUnitQueue, 15);
+ 
+     nextFrameNumber = 1;
+@@ -481,6 +491,7 @@ static bool isIdrFrameStart(PBUFFER_DESC buffer) {
+ // Reassemble the frame with the given frame number
+ static void reassembleFrame(int frameNumber, bool frameIsLTR) {
+     if (nalChainHead != NULL) {
++        atomic_fetch_add_explicit(&benchmarkReassembled, 1, memory_order_relaxed);
+         QUEUED_DECODE_UNIT qduDS;
+         PQUEUED_DECODE_UNIT qdu;
+ 
+@@ -527,6 +538,7 @@ static void reassembleFrame(int frameNumber, bool frameIsLTR) {
+                 int err = LbqOfferQueueItem(&decodeUnitQueue, qdu, &qdu->entry);
+                 if (err != LBQ_SUCCESS) {
+                     if (err == LBQ_BOUND_EXCEEDED) {
++                        atomic_fetch_add_explicit(&benchmarkQueueOverflows, 1, memory_order_relaxed);
+                         Limelog("Video decode unit queue overflow\n");
+                     }
+                     else {
