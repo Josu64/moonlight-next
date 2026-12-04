@@ -12,7 +12,7 @@ index 47c7251..b4cdf66 100644
                     ./src/video/cedar.c ./src/video/cedar_sync.c ./src/latency-trace.c ./src/stream-overlay.c)
      target_link_libraries(moonlight "-Wl,--export-dynamic-symbol=SemTimedWait")
 diff --git a/src/input/sdl.c b/src/input/sdl.c
-index bfcacb3..276630d 100644
+index bfcacb3..b753163 100644
 --- a/src/input/sdl.c
 +++ b/src/input/sdl.c
 @@ -21,6 +21,7 @@
@@ -23,17 +23,55 @@ index bfcacb3..276630d 100644
  
  #include <Limelight.h>
  
-@@ -63,6 +64,9 @@ typedef struct _GAMEPAD_STATE {
+@@ -63,6 +64,10 @@ typedef struct _GAMEPAD_STATE {
  #define MAX_GAMEPADS 16
  
  static GAMEPAD_STATE gamepads[MAX_GAMEPADS];
 +static SDL_mutex *reader_lock;
 +static PGAMEPAD_STATE reader_pad;
 +static bool reader_lost, reader_quit;
++static bool nintendo_layout;
  
  static int activeGamepadMask = 0;
  
-@@ -479,23 +483,25 @@ void sdlinput_log_activity(void) {
+@@ -290,6 +295,18 @@ int vk_for_sdl_scancode(SDL_Scancode scancode) {
+   }
+ }
+ 
++static int gamepad_button_flag(PGAMEPAD_STATE pad, unsigned button) {
++  static const int nintendo_face_buttons[] = {
++    [SDL_CONTROLLER_BUTTON_A] = B_FLAG,
++    [SDL_CONTROLLER_BUTTON_B] = A_FLAG,
++    [SDL_CONTROLLER_BUTTON_X] = Y_FLAG,
++    [SDL_CONTROLLER_BUTTON_Y] = X_FLAG,
++  };
++  if (nintendo_layout && pad->built_in && button < SDL_arraysize(nintendo_face_buttons))
++    return nintendo_face_buttons[button];
++  return SDL_TO_LI_BUTTON_MAP[button];
++}
++
+ static void send_controller_arrival(PGAMEPAD_STATE state) {
+ #if SDL_VERSION_ATLEAST(2, 0, 18)
+   unsigned int supportedButtonFlags = 0;
+@@ -298,7 +315,7 @@ static void send_controller_arrival(PGAMEPAD_STATE state) {
+ 
+   for (int i = 0; i < SDL_arraysize(SDL_TO_LI_BUTTON_MAP); i++) {
+     if (SDL_GameControllerHasButton(state->controller, (SDL_GameControllerButton)i)) {
+-        supportedButtonFlags |= SDL_TO_LI_BUTTON_MAP[i];
++        supportedButtonFlags |= gamepad_button_flag(state, i);
+     }
+   }
+ 
+@@ -456,6 +473,8 @@ static void remove_gamepad(SDL_JoystickID sdl_id) {
+ 
+ void sdlinput_init(char* mappings) {
+   memset(gamepads, 0, sizeof(gamepads));
++  const char *layout = getenv("MOONLIGHT_CONTROLLER_LAYOUT");
++  nintendo_layout = layout && strcmp(layout, "nintendo") == 0;
+ 
+   SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
+ #if !SDL_VERSION_ATLEAST(2, 0, 9)
+@@ -479,23 +498,25 @@ void sdlinput_log_activity(void) {
  
  enum { STICK_DEAD_ZONE = 5000, TRIGGER_THRESHOLD = 16000, MOUSE_STEP_MS = 12 };
  
@@ -74,7 +112,7 @@ index bfcacb3..276630d 100644
    }
  }
  
-@@ -629,7 +635,181 @@ Uint64 sdlinput_update_mouse(Uint64 now) {
+@@ -629,7 +650,182 @@ Uint64 sdlinput_update_mouse(Uint64 now) {
    return 0;
  }
  
@@ -123,10 +161,11 @@ index bfcacb3..276630d 100644
 +    if (overlay_button(pad, button, pressed, &quit))
 +      return quit;
 +  }
++  int flag = gamepad_button_flag(pad, button);
 +  if (pressed)
-+    pad->buttons |= SDL_TO_LI_BUTTON_MAP[button];
++    pad->buttons |= flag;
 +  else
-+    pad->buttons &= ~SDL_TO_LI_BUTTON_MAP[button];
++    pad->buttons &= ~flag;
 +  if ((pad->buttons & QUIT_BUTTONS) == QUIT_BUTTONS)
 +    return true;
 +
@@ -257,7 +296,7 @@ index bfcacb3..276630d 100644
    int button = 0;
    unsigned char touchEventType;
    PGAMEPAD_STATE gamepad;
-@@ -730,67 +910,16 @@ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event) {
+@@ -730,67 +926,16 @@ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event) {
      break;
    case SDL_CONTROLLERAXISMOTION:
      gamepad = get_gamepad(event->caxis.which, false);
@@ -330,7 +369,7 @@ index bfcacb3..276630d 100644
      break;
    case SDL_CONTROLLERDEVICEADDED:
      add_gamepad(event->cdevice.which);
-@@ -844,6 +973,16 @@ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event) {
+@@ -844,6 +989,16 @@ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event) {
    return SDL_NOTHING;
  }
  

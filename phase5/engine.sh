@@ -45,9 +45,12 @@ case "${1:-}" in
         case "$cedar_upload" in planar|nv12) ;; *) exit 2 ;; esac
         dedicated_reader=${10:-0}
         case "$dedicated_reader" in 0|1) ;; *) exit 2 ;; esac
+        controller_layout=${11:-xbox}
+        case "$controller_layout" in xbox|nintendo) ;; *) exit 2 ;; esac
         export SDL_RENDER_VSYNC="$6" MOONLIGHT_CEDAR_UPLOAD=planar
         export MOONLIGHT_INPUT_BEFORE_RENDER="$input_before_render"
         export MOONLIGHT_DEDICATED_READER="$dedicated_reader"
+        export MOONLIGHT_CONTROLLER_LAYOUT="$controller_layout"
         export MOONLIGHT_END_SESSION_ON_DISCONNECT=1
         export MOONLIGHT_OVERLAY_APP="$4"
         export MOONLIGHT_SESSION_STATS_FD=3

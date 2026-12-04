@@ -16,7 +16,13 @@ enum stream_setting {
     STREAM_NV12_UPLOAD,
     STREAM_INPUT_BEFORE_RENDER,
     STREAM_DEDICATED_READER,
+    STREAM_CONTROLLER_LAYOUT,
     STREAM_SETTING_COUNT
+};
+
+enum controller_layout {
+    CONTROLLER_LAYOUT_XBOX,
+    CONTROLLER_LAYOUT_NINTENDO
 };
 
 struct stream_setting_definition {

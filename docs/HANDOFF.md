@@ -4,7 +4,7 @@ Updated December 4, 2026. Start with [AGENTS.md](../AGENTS.md), the [development
 
 ## Resume here
 
-**The regular Moonlight Preview Pak on the RG34XX-SP was updated to 0.0.23 on December 4.** The update preserved its saved settings file and listed four apps from the paired PC. It includes **Restore defaults** in both settings screens. [Settings controls](UI.md#streaming-settings-and-session-summary) · [Live archive results](BENCHMARKS.md#install-archive-streaming)
+**The regular Moonlight Preview Pak on the RG34XX-SP was updated to 0.0.25 on December 4.** The installed frontend loaded its existing profile, listed four apps from the paired PC, and resolved the controller layout to the Xbox default. [Settings controls](UI.md#streaming-settings-and-session-summary) · [Live archive results](BENCHMARKS.md#install-archive-streaming)
 
 1. **Mac-to-Windows SSH and SCP were verified on December 3.** Use the SSH alias recorded in the local machine notes. The alias checks the Ed25519 host key verified against the fingerprint shown on Windows. The SSH check authenticated with the dedicated key, and the Windows observer CSV transferred byte for byte.
 2. If SSH times out, compare the Windows LAN address with the local SSH alias configuration. The Windows firewall rule `Moonlight-SSH-From-Mac` permits inbound TCP 22 from the Mac's configured LAN address.
@@ -14,6 +14,7 @@ Updated December 4, 2026. Start with [AGENTS.md](../AGENTS.md), the [development
 
 - Open **Settings** from the host list to set global defaults. Use **X · Customize** on a saved PC to set overrides. **Default** in PC Settings follows the global value for that setting. [Settings controls](UI.md#streaming-settings-and-session-summary)
 - **Restore defaults** stages a reset in the current screen. For a PC it clears that PC's overrides. For global settings it restores the factory values. Press **Start** to save or **B** to discard. [Settings architecture](ARCHITECTURE.md#streaming-settings)
+- **Controller layout** is global. Choose **Nintendo (BAYX)** to send the built-in pad's printed face-button letters or **Xbox (ABXY)** to use Xbox positions. The 0.0.25 macOS frontend check exercised Save, Cancel, Restore defaults, and both values through the engine launcher. The H700 check injected SDL and evdev events on the RG34XX-SP and inspected the outgoing button flags for both layouts. A live Steam check is pending. [Controller input architecture](ARCHITECTURE.md#dedicated-h700-controller-reader)
 - The 0.0.23 reset checks exercised **Start**, **B**, and two independent PC profiles in the macOS preview. The H700 build loaded the resulting fixture.
 - Run `rtk proxy make frontend-check` to list apps and print the effective settings for the first saved PC. Use isolated userdata for clean-start, migration, and reset checks. [Verification steps](BUILD.md#verify-streaming-settings)
 
@@ -24,7 +25,7 @@ Updated December 4, 2026. Start with [AGENTS.md](../AGENTS.md), the [development
 - In **Tools → Moonlight Preview**, highlight the PC, press **X · Customize**, set **Dedicated controller reader** to **On**, and press **Start** to save. It starts off at the factory defaults and applies on the next stream. From 0.0.22, **Settings** sets the value for PCs that inherit it. **Input before render** is a separate setting. [Streaming settings](UI.md#streaming-settings-and-session-summary)
 - Confirm `Controller reader: dedicated (evdev)` in the engine log. A line containing `Controller reader: SDL fallback` means SDL handles the built-in controller for that session from that point. Both startup and connection-loss fallback matter when interpreting a trace. [Reader architecture](ARCHITECTURE.md#dedicated-h700-controller-reader)
 - The 50-tap camera-free run measured **0.545 ms p95** from the Linux button event to successful Moonlight input submission, down from **15.737 ms** on the earlier SDL baseline with **Input before render** enabled. All 50 taps were below 1 ms and matched their video responses. The separate SDL present-return timing ends at software presentation. Gameplay feedback is pending from hands-on testing. [Dedicated reader benchmark](BENCHMARKS.md#dedicated-controller-reader-comparison)
-- For a comparison, use the camera-free controller fixture and the development stream helper with `MOONLIGHT_DEDICATED_READER=0` for SDL and `1` for evdev. Keep `MOONLIGHT_INPUT_BEFORE_RENDER=1` and the same video settings in both passes. Capture the engine's startup mode and score the interval between `kernel_us` and `input_us` on successful presses. [Software trace runbook](BUILD.md#software-latency-trace)
+- For a comparison, use the camera-free controller fixture and the development stream helper with `MOONLIGHT_DEDICATED_READER=0` for SDL and `1` for evdev. Keep `MOONLIGHT_INPUT_BEFORE_RENDER=1` and the same video settings in both passes. Use Xbox layout for the existing fixture, which expects physical **A** to reach XInput as **B**. Capture the engine's startup mode and score the interval between `kernel_us` and `input_us` on successful presses. [Software trace runbook](BUILD.md#software-latency-trace)
 
 ## Verified project state
 

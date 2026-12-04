@@ -11,6 +11,10 @@
 
 static const char *const off_on[] = {"Off", "On"};
 static const char *const decoders[] = {"Auto (Cedar)", "FFmpeg"};
+static const char *const controller_layouts[] = {
+    [CONTROLLER_LAYOUT_XBOX] = "Xbox (ABXY)",
+    [CONTROLLER_LAYOUT_NINTENDO] = "Nintendo (BAYX)",
+};
 
 const struct stream_setting_definition stream_setting_definitions[STREAM_SETTING_COUNT] = {
     [STREAM_BITRATE] = { .key = "bitrate", .label = "Bitrate preset",
@@ -22,6 +26,9 @@ const struct stream_setting_definition stream_setting_definitions[STREAM_SETTING
                                      .choices = off_on, .choice_count = 2 },
     [STREAM_DEDICATED_READER] = { .key = "dedicated_reader", .label = "Dedicated controller reader",
                                   .choices = off_on, .choice_count = 2 },
+    [STREAM_CONTROLLER_LAYOUT] = { .key = "controller_layout", .label = "Controller layout",
+                                   .choices = controller_layouts, .choice_count = 2,
+                                   .default_value = CONTROLLER_LAYOUT_XBOX, .global_only = true },
 };
 
 static const char global_settings_row[] = "@settings-v1";

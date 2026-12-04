@@ -261,12 +261,14 @@ static int stream_app(struct moonlight_host *host, char *title, struct session_s
 
     snprintf(port, sizeof(port), "%u", host->port);
     snprintf(bitrate, sizeof(bitrate), "%u", host->settings.values[STREAM_BITRATE]);
+    const char *layout = host->settings.values[STREAM_CONTROLLER_LAYOUT] == CONTROLLER_LAYOUT_NINTENDO
+                         ? "nintendo" : "xbox";
     char *argv[] = { (char *)engine, "stream", host->address, port, title, bitrate,
                      host->settings.values[STREAM_VSYNC] ? "1" : "0",
                      host->settings.values[STREAM_DECODER] ? "ffmpeg" : "auto",
                      host->settings.values[STREAM_INPUT_BEFORE_RENDER] ? "1" : "0",
                      host->settings.values[STREAM_NV12_UPLOAD] ? "nv12" : "planar",
-                     host->settings.values[STREAM_DEDICATED_READER] ? "1" : "0", NULL };
+                     host->settings.values[STREAM_DEDICATED_READER] ? "1" : "0", (char *)layout, NULL };
     int status = capture_engine(argv, SESSION_STATS_FD, read_session_summary, stats);
     fprintf(stderr, "Stream exited with status %d.\n", status);
     if (status == -1 && playback_gain >= 0) {
@@ -801,13 +803,16 @@ static int check_apps(struct host_list *saved)
     int result = load_catalog(&catalog);
     printf("Saved PCs: %d. Host %s returned %d app(s).\n",
            saved->count, catalog.host->address, catalog.count);
-    printf("Streaming settings: %u kbps, VSync %s, decoder %s, input before render %s, NV12 %s, dedicated reader %s.\n",
+    printf("Streaming settings: %u kbps, VSync %s, decoder %s, input before render %s, "
+           "NV12 %s, dedicated reader %s, controller layout %s.\n",
            catalog.host->settings.values[STREAM_BITRATE],
            catalog.host->settings.values[STREAM_VSYNC] ? "on" : "off",
            catalog.host->settings.values[STREAM_DECODER] ? "FFmpeg" : "auto",
            catalog.host->settings.values[STREAM_INPUT_BEFORE_RENDER] ? "on" : "off",
            catalog.host->settings.values[STREAM_NV12_UPLOAD] ? "on" : "off",
-           catalog.host->settings.values[STREAM_DEDICATED_READER] ? "on" : "off");
+           catalog.host->settings.values[STREAM_DEDICATED_READER] ? "on" : "off",
+           stream_setting_definitions[STREAM_CONTROLLER_LAYOUT].choices[
+               catalog.host->settings.values[STREAM_CONTROLLER_LAYOUT]]);
     for (int i = 0; i < catalog.count; ++i)
         puts(catalog.titles[i]);
     int status = result == 0 && catalog.count > 0 ? 0 : 1;
