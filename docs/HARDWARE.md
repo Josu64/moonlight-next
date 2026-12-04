@@ -38,7 +38,13 @@ On December 4, 2026, Moonlight Preview 0.0.13 ran on NextUI `NextUI-20261013-0` 
 
 On the same build, the tester streamed Steam Big Picture with Cedar and pressed **L + R + Select + Start**. Paired HTTPS GameStream status polled from the handheld reported `SUNSHINE_SERVER_BUSY` during the stream and `currentgame=0` with `SUNSHINE_SERVER_FREE` afterward. The handheld log recorded acknowledgment from the ENet peer, host confirmation that the session ended, exit status 0, and successful frontend reinitialization. The tester confirmed that audio returned to the PC speakers. Filtered evidence is under `build/phase6/quit-chord-check/`.
 
-On December 4, 2026, a USB ADB probe opened the built-in `ANBERNIC-keys` controller on NextUI `NextUI-20261013-0` (`39a06de`). The installed SDL 2.28.5 mapping exposed Guide as button 8, Start as button 7, R3 as button 10, and the right trigger as an axis. A separate on-device test used the patched Moonlight Embedded `33142e5` overlay and input code with a software renderer and simulated controller and host input. It verified compositing over changing frames, suppressing menu and chord input, mouse routing, keyboard events, and the explicit end-session action. A live overlay test with the physical controls and Windows remains pending.
+### Live stream overlay
+
+On December 4, 2026, a USB ADB probe opened the built-in `ANBERNIC-keys` controller on NextUI `NextUI-20261013-0` (`39a06de`). The installed SDL 2.28.5 mapping exposed Guide as button 8, Start as button 7, R3 as button 10, and the right trigger as an axis. A separate on-device test used the patched Moonlight Embedded `33142e5` overlay and input code with a software renderer and simulated controller and host input. It verified compositing over changing frames, suppressing menu and chord input, mouse routing, keyboard events, and the explicit end-session action.
+
+In the live 0.0.14 Desktop run on the same firmware, the tester confirmed picture and audio continued under the menu, mouse clicks and keyboard input worked, and **End Session** closed the stream. The stream requested 720 × 480 at 60 FPS and 8 Mbps with queued Cedar, planar upload, VSync off, and input before render. The engine summary recorded 2,353 presented frames in 118.75 seconds with zero drops, queue overflows, or render errors. After exit, paired HTTPS GameStream status reported `currentgame=0` and `SUNSHINE_SERVER_FREE`. Filtered evidence is under `build/phase6/stream-overlay/`.
+
+An on-device test of 0.0.15 with simulated input verified that the right stick generates pointer movement while the left stick continues to send gamepad input. It also verified **R1** left-click and **R2** right-click.
 
 ## NextUI paths
 

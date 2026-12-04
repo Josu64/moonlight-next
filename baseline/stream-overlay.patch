@@ -22,7 +22,7 @@ index 9f05c28..47c7251 100644
    if(X11_FOUND)
      list(APPEND MOONLIGHT_DEFINITIONS HAVE_X11)
 diff --git a/src/input/sdl.c b/src/input/sdl.c
-index acec8a9..b8b3686 100644
+index acec8a9..bfcacb3 100644
 --- a/src/input/sdl.c
 +++ b/src/input/sdl.c
 @@ -19,6 +19,7 @@
@@ -171,7 +171,7 @@ index acec8a9..b8b3686 100644
 +      *quit = stream_overlay_navigate(button);
 +    }
 +  } else if (mouse_mode && pad->built_in && button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
-+    set_mouse_button(&pad->right_click, pressed, BUTTON_RIGHT);
++    set_mouse_button(&pad->left_click, pressed, BUTTON_LEFT);
 +  } else {
 +    if (pad->menu_held && pressed)
 +      pad->menu_used = true;
@@ -197,10 +197,10 @@ index acec8a9..b8b3686 100644
 +  if (!pad->built_in || !stream_overlay_mouse_mode())
 +    return false;
 +  if (axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) {
-+    set_mouse_button(&pad->left_click, value >= TRIGGER_THRESHOLD, BUTTON_LEFT);
++    set_mouse_button(&pad->right_click, value >= TRIGGER_THRESHOLD, BUTTON_RIGHT);
 +    return true;
 +  }
-+  return axis == SDL_CONTROLLER_AXIS_LEFTX || axis == SDL_CONTROLLER_AXIS_LEFTY;
++  return axis == SDL_CONTROLLER_AXIS_RIGHTX || axis == SDL_CONTROLLER_AXIS_RIGHTY;
 +}
 +
 +static short mouse_step(const GAMEPAD_STATE *pad, int axis) {
@@ -221,8 +221,8 @@ index acec8a9..b8b3686 100644
 +      const GAMEPAD_STATE *pad = &gamepads[i];
 +      if (!pad->initialized || !pad->built_in)
 +        continue;
-+      short x = mouse_step(pad, SDL_CONTROLLER_AXIS_LEFTX);
-+      short y = mouse_step(pad, SDL_CONTROLLER_AXIS_LEFTY);
++      short x = mouse_step(pad, SDL_CONTROLLER_AXIS_RIGHTX);
++      short y = mouse_step(pad, SDL_CONTROLLER_AXIS_RIGHTY);
 +      if (!x && !y)
 +        break;
 +      if (now >= next_tick) {
