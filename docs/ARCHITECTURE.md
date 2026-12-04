@@ -6,7 +6,7 @@ A native Pak and software streaming baseline are working on the verified AArch64
 
 Use Moonlight Embedded as the candidate for the first streaming engine. Its session handling, Moonlight Common C integration, and existing FFmpeg and ALSA paths give us a reference baseline before adding an H700 backend. Reuse the existing NextUI Moonlight Pak's host and app selection flows through Apostrophe if its frontend ports cleanly to H700. The existing launcher invokes a platform-provided Moonlight binary, so the adaptation needs an explicit engine entry point and argument-based process invocation. [Moonlight Embedded client](https://github.com/moonlight-stream/moonlight-embedded/blob/33142e58ebd576085a076f4ce24881d20b3c4ef5/src/main.c), [Existing NextUI frontend](https://github.com/richieszemeredi/nextui-moonlight-pak/tree/84ead2e0e3d8c663a35701bebdf2d4fdd1ce5a8c/src)
 
-Keep frontend and engine responsibilities distinct. A frontend can launch the foreground engine and hand it the display and controls. Keep decode, presentation, input, and audio inside the engine. Defer an in-stream menu and any process supervision beyond what is needed to restore the launcher until the baseline runs.
+The Preview frontend hands the display and controls to the foreground engine. The engine owns decoding, presentation, input, audio, and the stream overlay.
 
 Request 720 × 480 at 60 FPS through standard Moonlight negotiation. Start with H.264 8-bit 4:2:0 SDR, 8 Mbps, stereo 48 kHz, and an Xbox-compatible controller. Check the actual mode set by Vibepollo. The on-device framebuffer mode is close to 60 Hz, so measure the panel and log cadence drift before deciding how to handle mismatch.
 
@@ -19,3 +19,15 @@ Request 720 × 480 at 60 FPS through standard Moonlight negotiation. Start with 
 Adopt a hardware backend only after it passes correctness, cleanup, and repeated-start tests. Retain the latest presentable frame when behind and keep all compressed frame dependency and buffer-lifetime rules intact. Compare synchronized and immediate presentation with identical input.
 
 The live Cedar path copies out of each NV12 picture before returning it to Cedar. The SDL queue owns the converted 8-bit YUV420 frame through libavutil references. This keeps the decoder's ION buffers off the rendering thread and lets the existing YUV upload path serve both decoders.
+
+## Dedicated H700 controller reader
+
+The Preview frontend stores `dedicated_reader` per PC and passes it to the engine as `MOONLIGHT_DEDICATED_READER`. Older profile rows default to off. The development stream helper accepts the same environment variable for tests. [Profile persistence](../src/frontend-hosts.c) · [Preview engine launcher](../phase5/engine.sh) · [Development stream helper](../scripts/baseline-device.sh)
+
+The reader checks the installed SDL mapping and matches the built-in `ANBERNIC-keys` evdev device by name, IDs, and supported controls. It opens the matching device read-only and polls it on a worker thread. The mapping translates raw H700 controls to the same SDL button and axis values used by NextUI. The physical **A** arrives as `BTN_SOUTH` (304) and retains its SDL **B** and Windows **XInput B** mapping. Trigger keys are converted to trigger axes. Treat the mapping table as part of the supported device layout when porting to other hardware. [Reader source](../baseline/controller-reader.c) · [Verified input hardware](HARDWARE.md) · [Pinned NextUI H700 input codes](https://github.com/LoveRetro/NextUI/blob/39a06deadfdd2bd08209208ff40752c8e51a449d/workspace/h700/platform/platform.h#L59-L106)
+
+The engine routes evdev events through the existing controller handlers for the menu, mouse mode, quit chord, and gameplay. While the worker owns the built-in pad, the engine filters that pad's duplicate SDL button and axis events. External controllers use SDL. The worker submits gameplay changes to Moonlight Common C directly. The shared input lock protects controller and overlay state, and `SDL_RenderPresent` runs outside that lock. A custom SDL event wakes the main thread for menu, quit, or device-loss handling. [Engine integration](../baseline/controller-reader.patch)
+
+The reader resynchronizes held controls after an evdev event-queue overrun (`SYN_DROPPED`). Stream teardown wakes and joins the worker and releases held controller and mouse state. If the device stops responding during a session, the main thread discards queued SDL copies for that pad and resumes SDL input while suppressing controls already held at the handoff.
+
+The reader supplies the evdev monotonic timestamp to the latency trace for each measured press. The interval from `kernel_us` to `input_us` ends when Moonlight accepts the submission into its input queue. The matching video marker provides a separate measurement through SDL present return. [Trace source](../baseline/latency-trace.c) · [50-tap benchmark](BENCHMARKS.md#dedicated-controller-reader-comparison)

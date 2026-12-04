@@ -1,14 +1,21 @@
 # Moonlight Pak handoff
 
-Updated December 3, 2026. Start with [AGENTS.md](../AGENTS.md), the [development plan](../DevelopmentPlan.md), [hardware findings](HARDWARE.md), and the [roadmap](ROADMAP.md).
+Updated December 4, 2026. Start with [AGENTS.md](../AGENTS.md), the [development plan](../DevelopmentPlan.md), [hardware findings](HARDWARE.md), and the [roadmap](ROADMAP.md).
 
 ## Resume here
 
-**Phase 6 local checks are complete.** `Tools → Moonlight Preview` 0.0.12 is installed beside the smoke Pak. The live crash repeat confirmed immediate codec gain and mixer recovery and a clean Desktop reconnect. The FFmpeg install archive passed live streaming, and the matching sources and notices are assembled for review. Both archives are in `build/`. The saved 4 Mbps profile has **Input before render** off until the tester opts in. The live lid test passed with regular scheduling. [Live Desktop crash results](BENCHMARKS.md#live-desktop-engine-crash) · [Live archive results](BENCHMARKS.md#install-archive-streaming) · [Package provenance](RESEARCH.md#phase-6-package-provenance)
+**Moonlight Preview 0.0.19 was installed on the RG34XX-SP on December 4.** It includes the opt-in dedicated controller reader. The earlier 0.0.12 release preparation and FFmpeg archive checks are recorded below. [Installed settings](UI.md#streaming-settings-and-session-summary) · [Live archive results](BENCHMARKS.md#install-archive-streaming)
 
-1. **Mac-to-Windows SSH is ready.** On the Mac, `rtk proxy ssh moonlight-windows whoami` authenticated with the dedicated key and returned the Windows account. The alias checks the Ed25519 host key verified against the fingerprint shown on Windows. Verified `scp` by downloading `diagnostics/controller-capture/out/cedar-joint-05.csv` from the Windows project and comparing it byte for byte with the Mac's baseline copy.
+1. **Mac-to-Windows SSH and SCP were verified on December 3.** Use the SSH alias recorded in the local machine notes. The alias checks the Ed25519 host key verified against the fingerprint shown on Windows. The SSH check authenticated with the dedicated key, and the Windows observer CSV transferred byte for byte.
 2. If SSH times out, compare the Windows LAN address with the local SSH alias configuration. The Windows firewall rule `Moonlight-SSH-From-Mac` permits inbound TCP 22 from the Mac's configured LAN address.
 3. Keep the main Codex chat on the Mac for USB ADB and use SSH for Windows commands, builds, and log transfer. The on-demand Windows task `Moonlight-Capture-Probe` passed its owned-window WGC self-test and the `cedar-joint-06` live pilot. The first scored trial matched in Windows and on the handheld. Assign a fresh output name before starting another run. The calibrated fixture is staged in the probe's Windows `out` directory. [SSH probe runbook](BUILD.md#launch-the-windows-probe-over-ssh)
+
+## Dedicated controller reader
+
+- In **Tools → Moonlight Preview**, highlight the PC, press **X**, set **Dedicated controller reader** to **On**, and press **Start** to save. It defaults to **Off** for older profiles and applies on the next stream. **Input before render** is a separate setting. [Streaming settings](UI.md#streaming-settings-and-session-summary)
+- Confirm `Controller reader: dedicated (evdev)` in the engine log. A line containing `Controller reader: SDL fallback` means SDL handles the built-in controller for that session from that point. Both startup and connection-loss fallback matter when interpreting a trace. [Reader architecture](ARCHITECTURE.md#dedicated-h700-controller-reader)
+- The 50-tap camera-free run measured **0.545 ms p95** from the Linux button event to successful Moonlight input submission, down from **15.737 ms** on the earlier SDL baseline with **Input before render** enabled. All 50 taps were below 1 ms and matched their video responses. The separate SDL present-return timing ends at software presentation. Gameplay feedback is pending from hands-on testing. [Dedicated reader benchmark](BENCHMARKS.md#dedicated-controller-reader-comparison)
+- For a comparison, use the camera-free controller fixture and the development stream helper with `MOONLIGHT_DEDICATED_READER=0` for SDL and `1` for evdev. Keep `MOONLIGHT_INPUT_BEFORE_RENDER=1` and the same video settings in both passes. Capture the engine's startup mode and score the interval between `kernel_us` and `input_us` on successful presses. [Software trace runbook](BUILD.md#software-latency-trace)
 
 ## Verified project state
 
@@ -17,7 +24,7 @@ Updated December 3, 2026. Start with [AGENTS.md](../AGENTS.md), the [development
 - Low-delay Cedar uses the locally extracted, hash-verified TrimUI Smart Pro v1.1.1 runtime. The `IS_MIRACAST_STREAM` flag removed the one-picture hold. The reference decode matched all NV12 pixels against FFmpeg, buffer lifecycle tests passed, and an injected Cedar failure resumed playback through FFmpeg. Keep the vendor libraries in ignored `build/phase3/vendor/`. [Cedar evidence](BENCHMARKS.md#cedar-low-delay-output-and-live-streaming)
 - Use **queued Cedar, planar SDL upload, VSync off** as the latency comparison configuration. Native NV12 is available as an opt-in and preserves interleaved chroma through one CPU copy. In the matched camera test, medians were 139.6 ms planar and 141.7 ms NV12. The VSync A/B measured 150 ms median in each mode. [NV12 and VSync results](BENCHMARKS.md#cedar-planar-and-nv12-upload-comparison)
 
-## Latest latency evidence
+## Earlier input and host-capture measurements
 
 The first input-before-render A/B matched 25 trials per mode. Enabling the bounded input batch reduced kernel-to-dispatch p95 from 43.69 to 14.19 ms and median kernel-to-SDL-present-return from 85.53 to 71.07 ms. Median presentation in the matched active windows was about 59.5 FPS in each pass. The mode remains opt-in. [A/B results](BENCHMARKS.md#input-before-render-comparison)
 
@@ -30,7 +37,7 @@ The calibrated live run matched **all 25 scored taps** across Firefox, Windows X
 | Handheld first video packet to SDL present return | 26.20 ms | 32.31 ms |
 | Handheld kernel event to SDL present return | 76.56 ms | 103.48 ms |
 
-SDL present overlapped **85.2%** of the summed handheld input-dispatch interval. In the preceding 26-tap pass, the five slowest dispatches overlapped three present calls each. This points to input handling around rendering as a useful next A/B. Time inside present can include queued GPU work and buffer swap.
+SDL present overlapped **85.2%** of the summed handheld input-dispatch interval. In the preceding 26-tap pass, the five slowest dispatches overlapped three present calls each. Those traces motivated **Input before render** and the dedicated reader. Time inside present can include queued GPU work and buffer swap.
 
 Windows compositor timestamps fell outside the observer's validation window, so all 25 Windows measurements use **callback time from a separate WGC capture session**. Vibepollo's 0.80 ms median host processing statistic measures a later, narrower interval. Keep these endpoints distinct from each other and from the earlier roughly 150 ms camera measurements of mechanical click to screen light. [Full results](BENCHMARKS.md#matched-handheld-and-windows-run) · [Joined rows](../build/phase4/cedar-joint-05-analysis.csv)
 
