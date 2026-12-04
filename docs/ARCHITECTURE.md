@@ -36,7 +36,7 @@ For each setting, `resolve_stream_settings` uses the first applicable value in t
 
 **Restore defaults** in **PC Settings** stages removal of every override for that PC. In global **Settings**, it stages removal of the saved global values so the factory defaults apply. Edits made after a global reset can be saved together with the reset. Explicit PC choices take precedence over the restored global defaults. [Frontend](../src/frontend.c)
 
-**Controller layout** is global-only. The `controller_layout` key uses `0` for the factory Xbox (ABXY) layout and `1` for Nintendo (BAYX). The frontend passes the resolved choice to `engine.sh`, which exports `MOONLIGHT_CONTROLLER_LAYOUT` for the stream process. [Settings definitions](../src/frontend-hosts.c) · [Engine launcher](../phase5/engine.sh)
+**Controller layout** is global-only. The `controller_layout` key uses `0` for the factory **ABXY** layout and `1` for **BAYX**. The frontend passes the resolved choice to `engine.sh`, which exports `MOONLIGHT_CONTROLLER_LAYOUT` for the stream process. [Settings definitions](../src/frontend-hosts.c) · [Engine launcher](../phase5/engine.sh)
 
 ### Userdata and migration
 

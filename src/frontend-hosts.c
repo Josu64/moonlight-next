@@ -12,8 +12,8 @@
 static const char *const off_on[] = {"Off", "On"};
 static const char *const decoders[] = {"Auto (Cedar)", "FFmpeg"};
 static const char *const controller_layouts[] = {
-    [CONTROLLER_LAYOUT_XBOX] = "Xbox (ABXY)",
-    [CONTROLLER_LAYOUT_NINTENDO] = "Nintendo (BAYX)",
+    [CONTROLLER_LAYOUT_XBOX] = "ABXY",
+    [CONTROLLER_LAYOUT_NINTENDO] = "BAYX",
 };
 
 const struct stream_setting_definition stream_setting_definitions[STREAM_SETTING_COUNT] = {
