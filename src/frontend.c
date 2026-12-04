@@ -16,7 +16,7 @@
 extern char **environ;
 
 enum {
-    APP_LIMIT = 128, HOST_UNPAIRED = 3, SESSION_STATS_FD = 3,
+    APP_LIMIT = 128, HOST_UNPAIRED = 3,
     SESSION_END_FAILED = 20, SESSION_LID_CLOSED = 21, SESSION_LID_END_FAILED = 22
 };
 
@@ -24,14 +24,6 @@ struct app_catalog {
     struct moonlight_host *host;
     char *titles[APP_LIMIT];
     int count;
-};
-
-struct session_summary {
-    unsigned long long duration_ms;
-    unsigned long received, presented, dropped, sequence_gaps;
-    char decoder[20];
-    long long rtt_ms;
-    bool valid;
 };
 
 static const char engine[] = "./engine.sh";
@@ -177,46 +169,6 @@ static void show_message(const char *text)
     ap_confirmation(&message, &result);
 }
 
-static int read_session_summary(FILE *output, void *userdata)
-{
-    struct session_summary *stats = userdata;
-    char line[192], extra;
-    if (fgets(line, sizeof(line), output) &&
-        sscanf(line, "moonlight-session-v1 %llu %lu %lu %lu %lu %19s %lld %c",
-               &stats->duration_ms, &stats->received, &stats->presented, &stats->dropped,
-               &stats->sequence_gaps, stats->decoder, &stats->rtt_ms, &extra) == 7 &&
-        stats->duration_ms > 0)
-        stats->valid = true;
-    return 0;
-}
-
-static void show_session_summary(const struct session_summary *stats,
-                                 const struct stream_settings *settings)
-{
-    const char *decoder = "Unknown";
-    if (strcmp(stats->decoder, "cedar") == 0)
-        decoder = "Cedar";
-    else if (strcmp(stats->decoder, "ffmpeg") == 0)
-        decoder = "FFmpeg";
-    else if (strcmp(stats->decoder, "cedar-ffmpeg") == 0)
-        decoder = "Cedar to FFmpeg";
-
-    char rtt[32] = "Unavailable";
-    if (stats->rtt_ms >= 0)
-        snprintf(rtt, sizeof(rtt), "%lld ms", stats->rtt_ms);
-    double seconds = stats->duration_ms / 1000.0;
-    char summary[320];
-    snprintf(summary, sizeof(summary),
-             "Session summary\n%s at %.3g Mbps requested\n"
-             "Received %.1f FPS  /  Presented %.1f FPS\n"
-             "Frames dropped before display %lu\nFrame sequence gaps %lu\n"
-             "Last network RTT %s",
-             decoder, settings->values[STREAM_BITRATE] / 1000.0,
-             stats->received / seconds, stats->presented / seconds,
-             stats->dropped, stats->sequence_gaps, rtt);
-    show_message(summary);
-}
-
 static int read_playback_gain(FILE *output, void *userdata)
 {
     char line[8], end;
@@ -248,7 +200,7 @@ static void export_stream_theme(void)
     setenv("MOONLIGHT_OVERLAY_CLOCK_24H", ap__read_nextui_setting_int("clock24h", 1) ? "1" : "0", 1);
 }
 
-static int stream_app(struct moonlight_host *host, char *title, struct session_summary *stats)
+static int stream_app(struct moonlight_host *host, char *title)
 {
     char port[6], bitrate[6];
     int playback_gain = -1;
@@ -269,7 +221,7 @@ static int stream_app(struct moonlight_host *host, char *title, struct session_s
                      host->settings.values[STREAM_INPUT_BEFORE_RENDER] ? "1" : "0",
                      host->settings.values[STREAM_NV12_UPLOAD] ? "nv12" : "planar",
                      host->settings.values[STREAM_DEDICATED_READER] ? "1" : "0", (char *)layout, NULL };
-    int status = capture_engine(argv, SESSION_STATS_FD, read_session_summary, stats);
+    int status = run_command(argv);
     fprintf(stderr, "Stream exited with status %d.\n", status);
     if (status == -1 && playback_gain >= 0) {
         char value[12];
@@ -338,19 +290,12 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
             return 0;
         selected = choice.selected_index;
         options.visible_start_index = choice.visible_start_index;
-        if (preview) {
-            struct session_summary sample = {
-                .duration_ms = 60000, .received = 3600, .presented = 3588, .dropped = 12,
-                .decoder = "cedar", .rtt_ms = 3,
-            };
-            show_session_summary(&sample, &catalog->host->settings);
+        if (preview)
             continue;
-        }
 
         export_stream_theme();
         ap_quit();
-        struct session_summary stats = {0};
-        int result = stream_app(catalog->host, catalog->titles[selected], &stats);
+        int result = stream_app(catalog->host, catalog->titles[selected]);
         bool lid_closed = result == SESSION_LID_CLOSED || result == SESSION_LID_END_FAILED;
         int sleep_status = lid_closed ? suspend_for_lid() : 0;
         if (!start_ui(config))
@@ -366,8 +311,6 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
             show_message("Disconnected. The PC did not confirm that the session ended.");
         else if (result != 0)
             show_message("The stream ended with an error. Check the host and try again.");
-        if (stats.valid)
-            show_session_summary(&stats, &catalog->host->settings);
     }
 }
 

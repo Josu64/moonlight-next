@@ -6,7 +6,7 @@ The RG34XX-SP development client streams at 720 × 480 using Cedar H.264 decode 
 
 ## Run the frontend preview
 
-On the handheld, open **Tools → Moonlight Preview**. Choose a saved PC or use **Add PC** to find one and pair it. Highlight a PC and press **X** for its streaming settings. During a stream, tap **M** to open the menu over live video. Choose **End Session** to end the session on the PC and see the session summary. Use **B** to go back from the app list or leave the Pak.
+On the handheld, open **Tools → Moonlight Preview**. Choose a saved PC or use **Add PC** to find one and pair it. Highlight a PC and press **X** for its streaming settings. During a stream, tap **M** to open the menu over live video. Choose **End Session** to end the session on the PC and return to the app list. Use **B** to go back or leave the Pak.
 
 Development build, install, and preview commands are in the [frontend build notes](docs/BUILD.md#native-frontend-preview). For a clean installation using FFmpeg, use the [local install archive instructions](docs/BUILD.md#local-install-archive).
 

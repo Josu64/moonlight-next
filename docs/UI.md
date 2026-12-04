@@ -12,7 +12,7 @@ The macOS preview rendered the first host and app screens at 720 × 480 with the
 
 The installed H700 build discovered the Windows PC, migrated its saved entry, and listed all four apps. The December 3, 2026 live PIN test paired a fresh temporary identity from the handheld. A fresh frontend process reopened the saved PC and retrieved all four apps. The temporary authorization and test Pak were removed. The normal Moonlight Preview pairing was checked separately afterward.
 
-## Streaming settings and session summary
+## Streaming settings
 
 Open **Settings** from the main menu to choose defaults for all PCs. Highlight a saved PC and press **X · Customize** to open **PC Settings**. Every streaming setting on that screen offers **Default**, which follows the current global value for the next stream. A specific choice applies only to that PC. **Start** saves and **B** cancels. Newly added PCs start with every setting on **Default**. During the one-time migration from builds before 0.0.22, saved PCs and pairing are carried forward and their streaming settings start at the factory values. [Storage and migration](ARCHITECTURE.md#userdata-and-migration)
 
@@ -21,8 +21,6 @@ Starting in 0.0.23, use **Restore defaults** at the bottom of either screen. In 
 The settings list offers bitrate presets and custom bitrate, VSync, automatic Cedar or forced FFmpeg, **NV12 (Cedar)**, **Input before render**, and **Dedicated controller reader**. NV12, input before render, and the dedicated reader are off at the factory defaults. NV12 applies when streaming with Cedar and a renderer that supports native NV12. The dedicated reader handles the built-in H700 controller. SDL handles external controllers and supplies the built-in controller path if the dedicated reader is unavailable. [NV12 replay measurements](BENCHMARKS.md#cedar-nv12-offline-replay) · [Input scheduling measurements](BENCHMARKS.md#input-before-render-comparison)
 
 In global **Settings**, set **Controller layout** to **BAYX** and press **Start** to make the built-in handheld's face buttons send their printed letters to the PC on the next stream. **ABXY** is the factory setting and uses Xbox button positions. The choice applies to all saved PCs, with either reader. Local Moonlight menus and external controllers keep their existing mappings. Steam and games choose their prompts based on the host controller and game settings. [Controller input architecture](ARCHITECTURE.md#dedicated-h700-controller-reader)
-
-After a stream, Moonlight displays a themed summary using the engine's counters. The frame rates are averages across the stream, and network RTT is the last estimate available before disconnect. Drops counted before display and gaps in received frame sequence are shown on separate lines. The decoder line records a Cedar-to-FFmpeg fallback when one occurred. The summary reads one record from the engine at stream exit.
 
 In the 0.0.8 preview, a macOS check exercised the settings controls, saved one PC's profile independently of another, then passed the saved settings through the launcher to a test engine and rendered its session report. On December 3, 2026, the tester saved the 4 Mbps preset on the handheld and started Desktop. The engine log confirmed a 720 × 480, 60 FPS H.264 request at 4,000 kbps with Cedar and VSync off. The 29.14-second Desktop run received and presented 946 frames, an average of 32.46 FPS, with zero drops or sequence gaps and a final 1 ms network RTT estimate. The tester saw the summary show Cedar and 4 Mbps after disconnect. A fresh frontend check read the saved 4 Mbps profile and retrieved the app list. The paired host returned to idle.
 
@@ -34,7 +32,7 @@ In two follow-up Desktop streams on the same build, the tester set the PC to 4 M
 
 ## In-stream menu
 
-Tap **M** to open the menu over live video and audio. The menu shows the streamed app title, the handheld battery percentage, and the clock in the NextUI time format. Use the D-pad to move, **A** to select, and **B** to go back. **Continue** returns to the stream. Selecting **End Session** starts closing the session on the PC immediately.
+Tap **M** to open the menu over live video and audio. The menu shows the streamed app title, the handheld battery percentage, and the clock in the NextUI time format. Use the D-pad to move, **A** to select, and **B** to go back. **Continue** returns to the stream. Selecting **End Session** starts closing the session on the PC immediately. After a clean exit, Moonlight returns directly to the app list with the same app selected.
 
 - **M + Start** sends the controller's Guide button to the PC. Hold **M** first.
 - **Mouse Mode** shows its current state on the right. Use **Left** or **Right** to change it while the menu is open. Press **A**, **B**, or **M** to return to the stream with that selection. **M + R3** toggles it from the stream. The right stick moves the PC pointer. **R1** clicks left and **R2** clicks right.

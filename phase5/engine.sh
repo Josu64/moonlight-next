@@ -53,7 +53,6 @@ case "${1:-}" in
         export MOONLIGHT_CONTROLLER_LAYOUT="$controller_layout"
         export MOONLIGHT_END_SESSION_ON_DISCONNECT=1
         export MOONLIGHT_OVERLAY_APP="$4"
-        export MOONLIGHT_SESSION_STATS_FD=3
         if [ "$7" = auto ] && [ -r cedar/libawh264.so ]; then
             cedar_dir="$PWD/cedar"
             export CEDARC_H264_PLUGIN="$cedar_dir/libawh264.so"
