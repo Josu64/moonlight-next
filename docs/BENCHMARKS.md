@@ -265,6 +265,19 @@ On December 4, 2026, the RG34XX-SP ran the same engine binary as Moonlight Previ
 
 19 of 50 presses reached Moonlight's input queue within 5 ms. SDL present calls overlapped 313.13 of 343.83 ms (91.1%) of total kernel-to-dispatch wait across the scored taps. After the first 15 seconds, complete five-second windows received 59.93–60.15 FPS and presented 59.35–60.18 FPS. Across the session, the handheld recorded 30 decoded-frame drops with zero sequence gaps, queue overflows, or render errors. This software baseline measures the current SDL path through present return. The raw trace, input report, and matched video rows are under ignored `build/phase4/input-target-check/control.6rMYwF/`.
 
+##### Dedicated controller reader comparison
+
+On December 4, 2026, the same RG34XX-SP, NextUI `NextUI-20261013-0` (`39a06de`), Linux 4.9.170, and installed SDL 2.28.5 ran the Moonlight Preview 0.0.19 engine (SHA-256 `b9d3e97303ea34a3fab05d04a8f8d3ac56cba714411433178ba0f21377906d20`). The dedicated reader ran in a USB-staged Desktop session with the same 120-second request, 720 × 480 at 60 FPS and 8 Mbps H.264, queued Cedar planar, VSync off, and **Input before render** on. The startup log confirmed the evdev reader, and all 50 scored A-button presses matched their video response after the initial binding press. The reader's event timestamp and the successful Moonlight submission timestamp use the same monotonic clock.
+
+| Metric | Preview 0.0.18 SDL baseline | Preview 0.0.19 dedicated reader |
+| --- | ---: | ---: |
+| Linux button event to input submission, median / p95 | 6.277 / 15.737 ms | 0.148 / 0.545 ms |
+| Taps within 5 ms | 19/50 | 50/50 |
+| Linux button event to matching SDL present return, median / p95 | 77.29 / 98.00 ms | 63.53 / 74.34 ms |
+| Presented FPS, median of complete windows during scored taps | 59.76 | 59.87 |
+
+The slowest dedicated-reader sample was 0.925 ms. Median incoming FPS was 59.98 for the nine complete five-second control windows and 59.96 for the ten dedicated-reader windows during the scored taps. There were 11 and 6 decoded-frame drops in those windows, respectively. The dedicated session reported zero sequence gaps, queue overflows, and render errors. The input comparison covers the handheld path into Moonlight's queue. The present-return numbers include host and video stages that varied between sessions, and the test has no LCD timing. The raw trace and analysis are under ignored `build/phase4/input-target-check/dedicated.NMnFVh/`.
+
 ##### Sustained gameplay follow-up
 
 On December 3, 2026, the gameplay stream lasted 8 minutes 14 seconds through the Moonlight Preview 0.0.10 native frontend on the same RG34XX-SP firmware and Vibepollo build. The tester chose Dark Souls III because they knew its timing. The stream used the saved 720 × 480, 60 FPS, 4 Mbps profile with Cedar planar, VSync off, and input-before-render enabled by the temporary test Pak. The tester reported noticeable delay in the picture and sound while playing. His estimates varied, and this session recorded frame cadence and errors while the controller was in use.
