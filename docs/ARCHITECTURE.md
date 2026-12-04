@@ -22,7 +22,37 @@ The live Cedar path copies out of each NV12 picture before returning it to Cedar
 
 ## Streaming settings
 
-The frontend reads global defaults and sparse PC overrides from `hosts.tsv`. It resolves each effective value from the PC override, global default, then factory default. Both settings screens use the same definitions. Set a definition’s `global_only` flag to exclude it from PC settings and always resolve it from the global or factory value. [Settings definitions and persistence](../src/frontend-hosts.c)
+The host list offers **Settings** even with zero saved PCs. The contextual **X · Customize** action on a saved PC opens **PC Settings**. Both screens use the same setting definitions and keep edits in the frontend until **Start** saves them. **B** discards the draft. [Settings controls](UI.md#streaming-settings-and-session-summary) · [Frontend](../src/frontend.c)
+
+### Precedence and resets
+
+For each setting, `resolve_stream_settings` uses the first applicable value in this order.
+
+1. An explicit value for the selected PC.
+2. An explicit value from global **Settings**.
+3. The factory value in the settings definitions.
+
+**Default** in **PC Settings** removes the override for that field. An explicit choice stays pinned even when it equals the current global value. For example, a PC explicitly set to 8 Mbps keeps 8 Mbps when the global value changes to 12 Mbps. A PC using **Default** picks up 12 Mbps when the frontend opens its app list for the next stream. The frontend resolves the profile there and passes concrete values to `engine.sh`. The factory bitrate is 8,000 kbps, the decoder is Auto (Cedar), and the remaining switches default to Off. [Settings definitions and resolver](../src/frontend-hosts.c) · [Engine launcher](../phase5/engine.sh)
+
+**Restore defaults** in **PC Settings** stages removal of every override for that PC. In global **Settings**, it stages removal of the saved global values so the factory defaults apply. Edits made after a global reset can be saved together with the reset. Explicit PC choices take precedence over the restored global defaults. [Frontend](../src/frontend.c)
+
+### Userdata and migration
+
+The launcher sets `MOONLIGHT_HOSTS` to `$USERDATA_PATH/Moonlight/hosts.tsv`. The client identity and certificates live in `$USERDATA_PATH/Moonlight/keys`, which is managed separately. Hosts are matched by case-insensitive address and port. The save path locks `hosts.tsv.lock`, reloads the file, and applies the update before writing and renaming a temporary file. [Launcher](../phase5/launch.sh) · [Host persistence](../src/frontend-hosts.c)
+
+A current file has an `@settings-v1` row for global values and an `overrides-v1` field on each saved PC row. Tab-separated `key=value` fields hold the explicit values. A missing field inherits from the next level. A bare marker represents an empty set of saved values. Bitrate is stored in kbps and the other settings use numeric choice indices. This example sets a global bitrate of 12 Mbps, a 4 Mbps override for one PC, and full inheritance for the other PC.
+
+```tsv
+@settings-v1	bitrate=12000
+192.0.2.10	47989	First PC	overrides-v1	bitrate=4000
+192.0.2.20	47989	Second PC	overrides-v1
+```
+
+Version 0.0.22 introduced this format. Host rows from older builds still load, with their address, port, and label retained. Their old positional streaming values are discarded by design and those PCs inherit the global settings. Existing client keys are reused. The next save writes the current format. Version 0.0.23 added the bulk reset controls using the same format. The pre-0.0.22 reader rejects the versioned rows once the file has been rewritten. [Host parser and writer](../src/frontend-hosts.c)
+
+### Adding a setting
+
+Add the enum entry and its definition in the frontend host module. Give the definition a stable storage key, UI label, choices, and factory value. The shared editor puts new choice settings on both screens and adds **Default** to the PC choices. Set `global_only` to omit a setting from **PC Settings** and resolve it solely from the global or factory value. Fields missing from previously saved files follow the same precedence. Keep existing keys and choice indices stable because the on-disk format stores those values. When a setting affects streaming, wire its resolved value through the frontend and engine adapter and check the resulting engine request. [Setting IDs](../src/frontend-hosts.h) · [Definitions and validation](../src/frontend-hosts.c) · [Engine launcher](../phase5/engine.sh) · [Verification steps](BUILD.md#verify-streaming-settings)
 
 ## Dedicated H700 controller reader
 

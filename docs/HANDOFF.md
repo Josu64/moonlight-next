@@ -4,11 +4,18 @@ Updated December 4, 2026. Start with [AGENTS.md](../AGENTS.md), the [development
 
 ## Resume here
 
-**Moonlight Preview 0.0.19 was installed on the RG34XX-SP on December 4.** It includes the opt-in dedicated controller reader. The earlier 0.0.12 release preparation and FFmpeg archive checks are recorded below. [Installed settings](UI.md#streaming-settings-and-session-summary) · [Live archive results](BENCHMARKS.md#install-archive-streaming)
+**The regular Moonlight Preview Pak on the RG34XX-SP was updated to 0.0.23 on December 4.** The update preserved its saved settings file and listed four apps from the paired PC. It includes **Restore defaults** in both settings screens. [Settings controls](UI.md#streaming-settings-and-session-summary) · [Live archive results](BENCHMARKS.md#install-archive-streaming)
 
 1. **Mac-to-Windows SSH and SCP were verified on December 3.** Use the SSH alias recorded in the local machine notes. The alias checks the Ed25519 host key verified against the fingerprint shown on Windows. The SSH check authenticated with the dedicated key, and the Windows observer CSV transferred byte for byte.
 2. If SSH times out, compare the Windows LAN address with the local SSH alias configuration. The Windows firewall rule `Moonlight-SSH-From-Mac` permits inbound TCP 22 from the Mac's configured LAN address.
 3. Keep the main Codex chat on the Mac for USB ADB and use SSH for Windows commands, builds, and log transfer. The on-demand Windows task `Moonlight-Capture-Probe` passed its owned-window WGC self-test and the `cedar-joint-06` live pilot. The first scored trial matched in Windows and on the handheld. Assign a fresh output name before starting another run. The calibrated fixture is staged in the probe's Windows `out` directory. [SSH probe runbook](BUILD.md#launch-the-windows-probe-over-ssh)
+
+## Streaming settings
+
+- Open **Settings** from the host list to set global defaults. Use **X · Customize** on a saved PC to set overrides. **Default** in PC Settings follows the global value for that setting. [Settings controls](UI.md#streaming-settings-and-session-summary)
+- **Restore defaults** stages a reset in the current screen. For a PC it clears that PC's overrides. For global settings it restores the factory values. Press **Start** to save or **B** to discard. [Settings architecture](ARCHITECTURE.md#streaming-settings)
+- The 0.0.23 reset checks exercised **Start**, **B**, and two independent PC profiles in the macOS preview. The H700 build loaded the resulting fixture.
+- Run `rtk proxy make frontend-check` to list apps and print the effective settings for the first saved PC. Use isolated userdata for clean-start, migration, and reset checks. [Verification steps](BUILD.md#verify-streaming-settings)
 
 **Moonlight Settings Test 0.0.22** is staged under **Tools** with separate userdata. The tester paired it on December 4, enabled **Launch applications** for the new client in Vibepollo, and streamed Desktop at the inherited 12 Mbps bitrate. Two follow-up streams requested 4 Mbps with a PC override and 12 Mbps after returning the PC to **Default**. All three streams exited with status 0. Logs go to `test-data/logs/moonlight-preview.txt` inside the test Pak. [Live settings check](UI.md#streaming-settings-and-session-summary)
 

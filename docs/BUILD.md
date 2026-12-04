@@ -233,6 +233,15 @@ For a clean handheld check, launch a staged copy of the Pak with `USERDATA_PATH`
 
 With SDL2, SDL2_ttf, and SDL2_image available through `pkg-config` on the Mac, `rtk proxy make frontend-preview` opens a 720 × 480 window with sample apps. Navigate with the arrow keys and use **A** to confirm and **B** to go back.
 
+### Verify streaming settings
+
+Use `rtk proxy make frontend-preview` to check the menus with in-memory settings. On the regular handheld Pak, `rtk proxy make frontend-check` prints the first saved PC's effective settings and lists its apps. For a clean or migration test, use the staged Pak's `launch.sh --check` with `USERDATA_PATH` pointing to an empty directory or a directory with an older `Moonlight/hosts.tsv` fixture. To check a specific PC in a multi-PC fixture, place it first. Use a separately paired test client for live checks. A newly paired Vibepollo client may need **Launch applications** in **Client Management**.
+
+1. Save a global bitrate of 12 Mbps and leave a PC on **Default**. Verify 12,000 kbps, then set that PC to 4 Mbps and verify 4,000 kbps. A second PC on **Default** should still resolve to 12,000 kbps.
+2. Use **Restore defaults** in **PC Settings** and press **Start**. Verify that the PC resumes inheriting 12,000 kbps. Repeat with a different override and use **B** to verify the saved choice is retained.
+3. Use **Restore defaults** in global **Settings** and press **Start**. Verify the factory 8,000 kbps on an inheriting PC and verify that a PC with an explicit bitrate keeps its value.
+4. For a live Desktop pass, compare the engine's `Stream 720 x 480, 60 fps, … kbps` log line with the expected bitrate and confirm the exit status. Follow the [handheld test handshake](../AGENTS.md#hands-on-testing) for each pass.
+
 ### Local install archive
 
 Run `rtk proxy make frontend-package` to build `build/Moonlight-Preview-<version>-h700.tar.gz`. The command prints the SHA-256. Extract the archive and copy the whole **Moonlight Preview.pak** directory into **Tools/h700** on a NextUI card. Open **Tools → Moonlight Preview** and use **Add PC** if the card has no saved host. [NextUI tool Pak layout](https://github.com/LoveRetro/NextUI/blob/39a06deadfdd2bd08209208ff40752c8e51a449d/PAKS.md)
