@@ -66,6 +66,24 @@ The two original Galaxy Z Flip7 clips report 240 FPS capture. The scoring used t
 
 The matched runs differed by 2.1 ms at the median, about half of one camera frame. The NV12 median was below the original 150 ms Cedar result, and the new planar run showed a similar decrease. The test found no measurable median latency gain from NV12. The p95 values reflect the second-slowest tap in each recording, with one run per mode. The local scores are in `build/phase4/scoring/Cedar-planar-repeat/trials.csv` and `build/phase4/scoring/Cedar-NV12/trials.csv`.
 
+#### Cedar NV12 offline replay
+
+On December 4, 2026, a USB-staged probe ran on the RG34XX-SP with NextUI `NextUI-20261013-0` (`39a06de`), Linux 4.9.170, Preview 0.0.17, and the installed SDL 2.28.5 (`SDL-2.28.5-gd4a7d7503`) Mali/OpenGL ES 2 renderer. The probe used the production Cedar picture copy and upload pitches from project revision `8732cdb`, built with the pinned Moonlight Embedded 2.7.1 (`33142e5`) and FFmpeg 6.1.6 headers. The renderer flag and observed swap interval were both 0. All 24 replay frames came from the earlier Cedar decode of the 720 × 480 H.264 motion fixture. The packed replay had SHA-256 `f4d69fe7954fabab658565396479a672a7fd721ebde09f46722f0cf1fc125d1b` and its two RGB renderer readbacks matched byte for byte on each frame.
+
+Each run used eight counterbalanced blocks at a target 60 FPS, with 60 warmup frames and 240 timed frames per block. The repeat reversed the order. Both paths replayed the same frame sequence. Monotonic wall time measures copy, upload, draw/present, and the entire span from the start of the copy through SDL present return. CPU time covers the calling thread in that span. The table reports median / p95 milliseconds across 960 timed frames per format in each run.
+
+| Stage | Planar-first run, planar | Planar-first run, NV12 | NV12-first run, planar | NV12-first run, NV12 |
+| --- | ---: | ---: | ---: | ---: |
+| Copy and chroma preparation | 1.802 / 1.982 | 1.013 / 1.163 | 1.815 / 2.033 | 1.001 / 1.149 |
+| Texture upload | 2.150 / 2.471 | 1.672 / 1.943 | 2.127 / 2.440 | 1.657 / 1.907 |
+| Draw through present return | 12.672 / 13.193 | 13.995 / 14.400 | 12.737 / 13.170 | 13.936 / 14.336 |
+| Copy through present return | 16.691 / 17.073 | 16.720 / 17.029 | 16.720 / 17.020 | 16.690 / 16.996 |
+| Calling thread CPU | 4.859 / 5.097 | 3.572 / 3.763 | 4.871 / 5.090 | 3.532 / 3.743 |
+
+NV12 saved 1.29–1.34 ms of median thread CPU per frame. The longer draw/present interval offset the faster copy and upload in the wall-clock timings. The first block in each run had a lower total median, regardless of which format ran first. Subsequent block medians ranged from 16.711–16.732 ms. The replay uses predecoded frames and a single calling thread. A live session's decode contention, presentation timing, and physical display response remain unmeasured by this probe.
+
+The local probe source, commands, device metadata, and frame timings are under ignored `build/nv12-retest/`. Run `rtk proxy python3 build/nv12-retest/summarize.py planar-first.csv` for the first run and `rtk proxy python3 build/nv12-retest/summarize.py` for the reversed run.
+
 #### Cedar VSync comparison
 
 December 3, 2026. Both 150-second passes used the same RG34XX-SP firmware, Moonlight Embedded 2.7.1, low-delay Cedar runtime, and queued 720 × 480, 60 FPS, 8 Mbps H.264 settings as the upload comparison above. Both used planar upload, the `mali / opengles2` renderer, and the same Windows controller fixture. SDL reported hint, renderer flag, and swap interval all at 1 for the on pass and all at 0 for the off pass.

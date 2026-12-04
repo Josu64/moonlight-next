@@ -117,14 +117,16 @@ See [the button-to-screen protocol](BENCHMARKS.md#button-to-screen-baseline) for
 
 ### Cedar NV12 comparison
 
-Build with `make baseline`. Run these two Cedar passes separately and record the same controller fixture at 240 FPS. Check that both logs show the Cedar decoder, queued delivery, and the requested `Cedar texture upload` mode.
+Use the offline replay to compare copy and upload costs with identical Cedar-decoded frames. The replay uses the installed Mali SDL renderer and reports copy, texture upload, and draw through SDL present return separately. See the method and local artifacts in [the controlled replay results](BENCHMARKS.md#cedar-nv12-offline-replay).
+
+For a live software comparison, build with `make baseline` and use the same moving fixture, bitrate, and VSync setting in both passes. Wait for the tester to confirm readiness before starting each stream. Check that both logs show Cedar, queued delivery, and the requested `Cedar texture upload` mode.
 
 ```sh
 MOONLIGHT_TEST_SECONDS=120 MOONLIGHT_CEDAR_UPLOAD=planar ./scripts/baseline-device.sh stream HOST Desktop
 MOONLIGHT_TEST_SECONDS=120 MOONLIGHT_CEDAR_UPLOAD=nv12 ./scripts/baseline-device.sh stream HOST Desktop
 ```
 
-NV12 is opt-in. The renderer must advertise native NV12 and expose `SDL_UpdateNVTexture`. The Cedar callback still copies the picture into a refcounted frame so it can return the decoder's buffer before handing pixels to SDL. NV12 keeps the interleaved chroma intact through that copy. The stream log reports decode callback, texture upload, and render/present call timings separately.
+NV12 is opt-in in the development stream helper. Moonlight Preview 0.0.17 includes the code path in the engine and sets planar upload in its launcher. The renderer must advertise native NV12 and expose `SDL_UpdateNVTexture`. The Cedar callback copies each picture into a refcounted frame so it can return the decoder's buffer before handing pixels to SDL. NV12 keeps the interleaved chroma intact through that copy. The stream log reports decode callback, texture upload, and render/present call timings separately.
 
 ### Cedar VSync comparison
 
