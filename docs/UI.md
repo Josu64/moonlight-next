@@ -27,7 +27,7 @@ The version 0.0.11 settings check saved and reloaded **Input before render** and
 Tap **M** to open the menu over live video and audio. The menu shows the streamed app title, the handheld battery percentage, and the clock in the NextUI time format. Use the D-pad to move, **A** to select, and **B** to go back. **Continue** returns to the stream. Selecting **End Session** starts closing the session on the PC immediately.
 
 - **M + Start** sends the controller's Guide button to the PC. Hold **M** first.
-- **Mouse Mode** shows its current state on the right. Use **Left** or **Right** to change it while the menu is open. **M + R3** toggles it from the stream. The right stick moves the PC pointer. **R1** clicks left and **R2** clicks right.
+- **Mouse Mode** shows its current state on the right. Use **Left** or **Right** to change it while the menu is open. Press **A**, **B**, or **M** to return to the stream with that selection. **M + R3** toggles it from the stream. The right stick moves the PC pointer. **R1** clicks left and **R2** clicks right.
 - **Keyboard** sends text to the focused field on the PC. It also offers **Shift**, **Space**, **Backspace**, **Enter**, and **Esc**. Enter and Esc send the key and close the overlay.
 
 ## End session

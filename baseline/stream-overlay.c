@@ -249,8 +249,10 @@ bool stream_overlay_navigate(SDL_GameControllerButton button)
         break;
     case SDL_CONTROLLER_BUTTON_A:
         switch (overlay.selection) {
-        case MENU_CONTINUE: overlay.view = OVERLAY_HIDDEN; break;
-        case MENU_MOUSE: stream_overlay_toggle_mouse(); overlay.view = OVERLAY_HIDDEN; break;
+        case MENU_CONTINUE:
+        case MENU_MOUSE:
+            overlay.view = OVERLAY_HIDDEN;
+            break;
         case MENU_KEYBOARD:
             overlay.view = OVERLAY_KEYBOARD;
             overlay.row = 1;

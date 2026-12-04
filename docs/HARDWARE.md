@@ -50,6 +50,8 @@ In the live 0.0.15 Desktop check on December 4, 2026, the tester confirmed right
 
 On the same firmware, SDL 2.28.5 reported an unknown battery percentage while the AXP2202 capacity read 100%. The 0.0.16 overlay falls back to that H700 reading. A USB-staged test used the patched Moonlight Embedded `33142e5` overlay with the installed NextUI font and an SDL software renderer at 720 × 480. It displayed the clock and 100% battery and verified that Left and Right change Mouse Mode in the menu and that one confirm press on **End Session** returns the stream quit action. The test render and log are under `build/phase6/stream-overlay/`.
 
+The tester reviewed the refreshed layout live and reported that pressing **A** to exit the Mouse Mode row reversed the value selected with the D-pad. An on-device simulated input check on the same firmware verified that 0.0.17 preserves both **On** and **Off** when exiting with **A**.
+
 ## NextUI paths
 
 - ADB sees `/mnt/SDCARD` as a symlink to `/mnt/sdcard`, mounted from this unit's firmware data partition. The existing tools directory is `/mnt/SDCARD/Tools/h700`. The intended install path is `/mnt/SDCARD/Tools/h700/Moonlight.pak`.
