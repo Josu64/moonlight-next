@@ -211,7 +211,7 @@ static void show_session_summary(const struct session_summary *stats,
              "Received %.1f FPS  /  Presented %.1f FPS\n"
              "Frames dropped before display %lu\nFrame sequence gaps %lu\n"
              "Last network RTT %s",
-             decoder, settings->bitrate_kbps / 1000.0,
+             decoder, settings->values[STREAM_BITRATE] / 1000.0,
              stats->received / seconds, stats->presented / seconds,
              stats->dropped, stats->sequence_gaps, rtt);
     show_message(summary);
@@ -260,13 +260,13 @@ static int stream_app(struct moonlight_host *host, char *title, struct session_s
     }
 
     snprintf(port, sizeof(port), "%u", host->port);
-    snprintf(bitrate, sizeof(bitrate), "%u", host->settings.bitrate_kbps);
+    snprintf(bitrate, sizeof(bitrate), "%u", host->settings.values[STREAM_BITRATE]);
     char *argv[] = { (char *)engine, "stream", host->address, port, title, bitrate,
-                     host->settings.vsync ? "1" : "0",
-                     host->settings.software_decoder ? "ffmpeg" : "auto",
-                     host->settings.input_before_render ? "1" : "0",
-                     host->settings.nv12_upload ? "nv12" : "planar",
-                     host->settings.dedicated_reader ? "1" : "0", NULL };
+                     host->settings.values[STREAM_VSYNC] ? "1" : "0",
+                     host->settings.values[STREAM_DECODER] ? "ffmpeg" : "auto",
+                     host->settings.values[STREAM_INPUT_BEFORE_RENDER] ? "1" : "0",
+                     host->settings.values[STREAM_NV12_UPLOAD] ? "nv12" : "planar",
+                     host->settings.values[STREAM_DEDICATED_READER] ? "1" : "0", NULL };
     int status = capture_engine(argv, SESSION_STATS_FD, read_session_summary, stats);
     fprintf(stderr, "Stream exited with status %d.\n", status);
     if (status == -1 && playback_gain >= 0) {
@@ -593,83 +593,104 @@ static int show_apps(ap_config *config, struct moonlight_host *host, bool previe
     return result;
 }
 
-static int edit_stream_settings(const char *path, struct host_list *saved, int selected)
+static void edit_stream_settings(const char *path, struct host_list *saved,
+                                 const struct moonlight_host *host)
 {
-    struct moonlight_host host = saved->entries[selected];
-    enum { BITRATE, CUSTOM_BITRATE, VSYNC, DECODER, NV12_UPLOAD, INPUT_BEFORE_RENDER, DEDICATED_READER };
     static const unsigned int preset_rates[] = {4000, DEFAULT_BITRATE_KBPS, 12000};
-    unsigned int custom_rate = host.settings.bitrate_kbps;
-    int preset_index = SDL_arraysize(preset_rates);
-    for (size_t i = 0; i < SDL_arraysize(preset_rates); ++i)
-        if (preset_rates[i] == host.settings.bitrate_kbps)
-            preset_index = (int)i;
-
+    static const char *const preset_labels[] = {"4 Mbps (Low)", "8 Mbps (Balanced)", "12 Mbps (High)"};
+    enum { CUSTOM_BITRATE = SDL_arraysize(preset_rates), BITRATE_CHOICES = CUSTOM_BITRATE + 1 };
+    struct stream_settings effective = resolve_stream_settings(&saved->defaults, host ? &host->settings : NULL);
+    unsigned int custom_rate = effective.values[STREAM_BITRATE];
     char custom_label[24];
-    ap_option presets[] = {
-        { .label = "4 Mbps (Low)" }, { .label = "8 Mbps (Balanced)" },
-        { .label = "12 Mbps (High)" }, { .label = custom_label },
-    };
-    ap_option switches[] = {{.label = "Off"}, {.label = "On"}};
-    ap_option decoders[] = {{.label = "Auto (Cedar)"}, {.label = "FFmpeg"}};
-    ap_options_item items[] = {
-        [BITRATE] = { .label = "Bitrate preset", .type = AP_OPT_STANDARD,
-                      .options = presets, .option_count = SDL_arraysize(presets),
-                      .selected_option = preset_index },
-        [CUSTOM_BITRATE] = { .label = "Set custom bitrate", .type = AP_OPT_CLICKABLE },
-        [VSYNC] = { .label = "VSync", .type = AP_OPT_STANDARD,
-                    .options = switches, .option_count = SDL_arraysize(switches),
-                    .selected_option = host.settings.vsync },
-        [DECODER] = { .label = "Decoder", .type = AP_OPT_STANDARD,
-                      .options = decoders, .option_count = SDL_arraysize(decoders),
-                      .selected_option = host.settings.software_decoder },
-        [NV12_UPLOAD] = { .label = "NV12 (Cedar)", .type = AP_OPT_STANDARD,
-                          .options = switches, .option_count = SDL_arraysize(switches),
-                          .selected_option = host.settings.nv12_upload },
-        [INPUT_BEFORE_RENDER] = { .label = "Input before render", .type = AP_OPT_STANDARD,
-                                  .options = switches, .option_count = SDL_arraysize(switches),
-                                  .selected_option = host.settings.input_before_render },
-        [DEDICATED_READER] = { .label = "Dedicated controller reader", .type = AP_OPT_STANDARD,
-                              .options = switches, .option_count = SDL_arraysize(switches),
-                              .selected_option = host.settings.dedicated_reader },
-    };
+
+    unsigned int max_choices = BITRATE_CHOICES;
+    for (int i = 0; i < STREAM_SETTING_COUNT; ++i)
+        if (stream_setting_definitions[i].choice_count > max_choices)
+            max_choices = stream_setting_definitions[i].choice_count;
+    ap_option choices[STREAM_SETTING_COUNT][max_choices + 1];
+    ap_options_item items[STREAM_SETTING_COUNT + 1] = {0};
+    int setting_rows[STREAM_SETTING_COUNT];
+    int row_count = 0;
+    int custom_row = -1;
+    for (int i = 0; i < STREAM_SETTING_COUNT; ++i) {
+        const struct stream_setting_definition *definition = &stream_setting_definitions[i];
+        if (host && definition->global_only) {
+            setting_rows[i] = -1;
+            continue;
+        }
+        int count = definition->choice_count;
+        int selected = effective.values[i];
+        if (i == STREAM_BITRATE) {
+            count = BITRATE_CHOICES;
+            selected = CUSTOM_BITRATE;
+            for (int j = 0; j < CUSTOM_BITRATE; ++j) {
+                choices[i][j] = (ap_option){ .label = preset_labels[j] };
+                if (preset_rates[j] == custom_rate)
+                    selected = j;
+            }
+            choices[i][CUSTOM_BITRATE] = (ap_option){ .label = custom_label };
+        } else {
+            for (int j = 0; j < count; ++j)
+                choices[i][j] = (ap_option){ .label = definition->choices[j] };
+        }
+        if (host) {
+            choices[i][count] = (ap_option){ .label = "Default" };
+            if (!host->settings.is_set[i])
+                selected = count;
+            ++count;
+        }
+        setting_rows[i] = row_count;
+        items[row_count++] = (ap_options_item){ .label = definition->label, .type = AP_OPT_STANDARD,
+                                               .options = choices[i], .option_count = count,
+                                               .selected_option = selected };
+        if (i == STREAM_BITRATE) {
+            custom_row = row_count;
+            items[row_count++] = (ap_options_item){ .label = "Set custom bitrate", .type = AP_OPT_CLICKABLE };
+        }
+    }
     ap_footer_item footer[] = {
         { .button = AP_BTN_B, .label = "BACK" },
         { .button = AP_BTN_START, .label = "SAVE", .is_confirm = true },
     };
     ap_options_list_opts options = {
-        .title = "Streaming settings", .items = items, .item_count = SDL_arraysize(items),
+        .title = host ? "PC Settings" : "Settings", .items = items, .item_count = row_count,
         .footer = footer, .footer_count = SDL_arraysize(footer), .confirm_button = AP_BTN_START,
     };
     while (true) {
         snprintf(custom_label, sizeof(custom_label), "%u kbps (Custom)", custom_rate);
         ap_options_list_result choice;
         if (ap_options_list(&options, &choice) != AP_OK)
-            return selected;
+            return;
         if (choice.action == AP_ACTION_CONFIRMED) {
-            int index = items[BITRATE].selected_option;
-            host.settings.bitrate_kbps = (size_t)index < SDL_arraysize(preset_rates)
-                ? preset_rates[index] : custom_rate;
-            host.settings.vsync = items[VSYNC].selected_option == 1;
-            host.settings.software_decoder = items[DECODER].selected_option == 1;
-            host.settings.nv12_upload = items[NV12_UPLOAD].selected_option == 1;
-            host.settings.input_before_render = items[INPUT_BEFORE_RENDER].selected_option == 1;
-            host.settings.dedicated_reader = items[DEDICATED_READER].selected_option == 1;
-            int saved_index = save_host_settings(path, saved, &host);
-            if (saved_index < 0)
+            struct stream_settings settings = {0};
+            for (int i = 0; i < STREAM_SETTING_COUNT; ++i) {
+                if (setting_rows[i] < 0)
+                    continue;
+                const ap_options_item *item = &items[setting_rows[i]];
+                int index = item->selected_option;
+                if (host && index == item->option_count - 1)
+                    continue;
+                settings.is_set[i] = true;
+                settings.values[i] = index;
+                if (i == STREAM_BITRATE)
+                    settings.values[i] = index == CUSTOM_BITRATE ? custom_rate : preset_rates[index];
+            }
+            if (save_stream_settings(path, saved, host, &settings) < 0)
                 show_message("Couldn't save streaming settings.");
-            return saved_index >= 0 ? saved_index : selected;
+            return;
         }
-        if (choice.action != AP_ACTION_SELECTED || choice.focused_index != CUSTOM_BITRATE)
-            return selected;
+        if (choice.action != AP_ACTION_SELECTED || choice.focused_index != custom_row)
+            return;
 
-        options.initial_selected_index = CUSTOM_BITRATE;
+        options.initial_selected_index = custom_row;
+        options.visible_start_index = choice.visible_start_index;
         char initial[12];
         snprintf(initial, sizeof(initial), "%u", custom_rate);
         ap_keyboard_result bitrate = {0};
         if (ap_keyboard(initial, "Bitrate in kbps. Press Start to apply.",
                         AP_KB_NUMERIC, &bitrate) == AP_OK) {
             if (parse_bitrate(bitrate.text, &custom_rate))
-                items[BITRATE].selected_option = SDL_arraysize(preset_rates);
+                items[setting_rows[STREAM_BITRATE]].selected_option = CUSTOM_BITRATE;
             else
                 show_message("Enter a bitrate from 1000 to 30000 kbps.");
         }
@@ -678,35 +699,38 @@ static int edit_stream_settings(const char *path, struct host_list *saved, int s
 
 static void update_host_footer(ap_list_opts *options, int cursor, void *userdata)
 {
-    (void)userdata;
-    // The final row is Add PC. Only saved PCs have a settings prompt.
-    options->footer_count = cursor < options->item_count - 1 ? 3 : 2;
+    const struct host_list *saved = userdata;
+    bool is_pc = cursor < saved->count;
+    options->footer_count = is_pc ? 3 : 2;
+    options->secondary_action_button = is_pc ? AP_BTN_X : AP_BTN_NONE;
 }
 
-static int select_saved_host(struct host_list *saved, int selected, bool *open_settings)
+static int select_host_menu(struct host_list *saved, int selected, bool *customize)
 {
-    ap_list_item items[HOST_LIMIT + 1] = {0};
+    ap_list_item items[HOST_LIMIT + 2] = {0};
     for (int i = 0; i < saved->count; ++i) {
         items[i].label = saved->entries[i].label;
         items[i].trailing_text = saved->entries[i].address;
     }
     items[saved->count].label = "Add PC";
+    items[saved->count + 1].label = "Settings";
     ap_status_bar_opts status = { .show_battery = true, .show_wifi = true };
     ap_footer_item footer[] = {
         { .button = AP_BTN_B, .label = "BACK", .is_confirm = true },
         { .button = AP_BTN_A, .label = "OPEN", .is_confirm = true },
-        { .button = AP_BTN_X, .label = "SETTINGS" },
+        { .button = AP_BTN_X, .label = "CUSTOMIZE" },
     };
-    ap_list_opts options = ap_list_default_opts("Moonlight", items, saved->count + 1);
+    ap_list_opts options = ap_list_default_opts("Moonlight", items, saved->count + 2);
     options.status_bar = &status;
     options.footer = footer;
     options.footer_update = update_host_footer;
-    options.secondary_action_button = saved->count > 0 ? AP_BTN_X : AP_BTN_NONE;
+    options.footer_update_userdata = saved;
     options.initial_index = selected;
+    update_host_footer(&options, selected, saved);
     ap_list_result choice;
     if (ap_list(&options, &choice) != AP_OK)
         return -1;
-    *open_settings = choice.action == AP_ACTION_SECONDARY_TRIGGERED;
+    *customize = choice.action == AP_ACTION_SECONDARY_TRIGGERED;
     return choice.selected_index;
 }
 
@@ -731,17 +755,19 @@ static int check_apps(struct host_list *saved)
         puts("No saved PCs yet.");
         return 0;
     }
-    struct app_catalog catalog = {.host = &saved->entries[0]};
+    struct moonlight_host host = saved->entries[0];
+    host.settings = resolve_stream_settings(&saved->defaults, &host.settings);
+    struct app_catalog catalog = {.host = &host};
     int result = load_catalog(&catalog);
     printf("Saved PCs: %d. Host %s returned %d app(s).\n",
            saved->count, catalog.host->address, catalog.count);
     printf("Streaming settings: %u kbps, VSync %s, decoder %s, input before render %s, NV12 %s, dedicated reader %s.\n",
-           catalog.host->settings.bitrate_kbps,
-           catalog.host->settings.vsync ? "on" : "off",
-           catalog.host->settings.software_decoder ? "FFmpeg" : "auto",
-           catalog.host->settings.input_before_render ? "on" : "off",
-           catalog.host->settings.nv12_upload ? "on" : "off",
-           catalog.host->settings.dedicated_reader ? "on" : "off");
+           catalog.host->settings.values[STREAM_BITRATE],
+           catalog.host->settings.values[STREAM_VSYNC] ? "on" : "off",
+           catalog.host->settings.values[STREAM_DECODER] ? "FFmpeg" : "auto",
+           catalog.host->settings.values[STREAM_INPUT_BEFORE_RENDER] ? "on" : "off",
+           catalog.host->settings.values[STREAM_NV12_UPLOAD] ? "on" : "off",
+           catalog.host->settings.values[STREAM_DEDICATED_READER] ? "on" : "off");
     for (int i = 0; i < catalog.count; ++i)
         puts(catalog.titles[i]);
     int status = result == 0 && catalog.count > 0 ? 0 : 1;
@@ -791,16 +817,22 @@ int main(int argc, char **argv)
         show_message("Couldn't load the saved PCs.");
         exit_status = 1;
     }
-    bool open_settings;
-    while (exit_status == 0 && (selected = select_saved_host(&saved, selected, &open_settings)) >= 0) {
-        if (open_settings) {
+    bool customize;
+    while (exit_status == 0 && (selected = select_host_menu(&saved, selected, &customize)) >= 0) {
+        if (customize) {
             if (selected < saved.count)
-                selected = edit_stream_settings(path, &saved, selected);
+                edit_stream_settings(path, &saved, &saved.entries[selected]);
         } else if (selected == saved.count) {
             int added = add_pc(path, &saved, preview);
             selected = added >= 0 ? added : saved.count;
-        } else if (show_apps(&config, &saved.entries[selected], preview) < 0) {
-            exit_status = 1;
+        } else if (selected == saved.count + 1) {
+            edit_stream_settings(path, &saved, NULL);
+            selected = saved.count + 1;
+        } else {
+            struct moonlight_host host = saved.entries[selected];
+            host.settings = resolve_stream_settings(&saved.defaults, &host.settings);
+            if (show_apps(&config, &host, preview) < 0)
+                exit_status = 1;
         }
     }
     ap_quit();

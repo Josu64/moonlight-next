@@ -9,6 +9,41 @@
 #include <sys/file.h>
 #include <unistd.h>
 
+static const char *const off_on[] = {"Off", "On"};
+static const char *const decoders[] = {"Auto (Cedar)", "FFmpeg"};
+
+const struct stream_setting_definition stream_setting_definitions[STREAM_SETTING_COUNT] = {
+    [STREAM_BITRATE] = { .key = "bitrate", .label = "Bitrate preset",
+                         .default_value = DEFAULT_BITRATE_KBPS },
+    [STREAM_VSYNC] = { .key = "vsync", .label = "VSync", .choices = off_on, .choice_count = 2 },
+    [STREAM_DECODER] = { .key = "decoder", .label = "Decoder", .choices = decoders, .choice_count = 2 },
+    [STREAM_NV12_UPLOAD] = { .key = "nv12", .label = "NV12 (Cedar)", .choices = off_on, .choice_count = 2 },
+    [STREAM_INPUT_BEFORE_RENDER] = { .key = "input_before_render", .label = "Input before render",
+                                     .choices = off_on, .choice_count = 2 },
+    [STREAM_DEDICATED_READER] = { .key = "dedicated_reader", .label = "Dedicated controller reader",
+                                  .choices = off_on, .choice_count = 2 },
+};
+
+static const char global_settings_row[] = "@settings-v1";
+static const char pc_settings_column[] = "overrides-v1";
+
+struct stream_settings resolve_stream_settings(const struct stream_settings *defaults,
+                                               const struct stream_settings *overrides)
+{
+    struct stream_settings settings = {0};
+    for (int i = 0; i < STREAM_SETTING_COUNT; ++i) {
+        const struct stream_setting_definition *definition = &stream_setting_definitions[i];
+        if (overrides && overrides->is_set[i] && !definition->global_only)
+            settings.values[i] = overrides->values[i];
+        else if (defaults->is_set[i])
+            settings.values[i] = defaults->values[i];
+        else
+            settings.values[i] = definition->default_value;
+        settings.is_set[i] = true;
+    }
+    return settings;
+}
+
 bool make_host(struct moonlight_host *host, const char *address,
                unsigned int port, const char *label)
 {
@@ -38,7 +73,7 @@ bool make_host(struct moonlight_host *host, const char *address,
     memcpy(host->label, label, label_length);
     host->label[label_length] = '\0';
     host->port = port;
-    host->settings = (struct stream_settings){.bitrate_kbps = DEFAULT_BITRATE_KBPS};
+    host->settings = (struct stream_settings){0};
     return true;
 }
 
@@ -82,68 +117,99 @@ bool parse_bitrate(const char *text, unsigned int *bitrate)
     return parse_number(text, MIN_BITRATE_KBPS, MAX_BITRATE_KBPS, bitrate);
 }
 
+static bool valid_setting(int setting, unsigned int value)
+{
+    if (setting == STREAM_BITRATE)
+        return value >= MIN_BITRATE_KBPS && value <= MAX_BITRATE_KBPS;
+    return value < stream_setting_definitions[setting].choice_count;
+}
+
+static int setting_for_key(const char *key)
+{
+    for (int i = 0; i < STREAM_SETTING_COUNT; ++i)
+        if (strcmp(key, stream_setting_definitions[i].key) == 0)
+            return i;
+    return -1;
+}
+
 static bool read_settings(char *fields, struct stream_settings *settings)
 {
-    const char *bitrate = strsep(&fields, "\t");
-    const char *vsync = strsep(&fields, "\t");
-    const char *decoder = strsep(&fields, "\t");
-    const char *input_before_render = strsep(&fields, "\t");
-    const char *nv12_upload = strsep(&fields, "\t");
-    const char *dedicated_reader = strsep(&fields, "\t");
-    unsigned int vsync_value, decoder_value;
-    unsigned int input_before_render_value = 0;
-    unsigned int nv12_value = 0;
-    unsigned int dedicated_reader_value = 0;
-    if (!vsync || !decoder || fields ||
-        !parse_bitrate(bitrate, &settings->bitrate_kbps) ||
-        !parse_number(vsync, 0, 1, &vsync_value) ||
-        !parse_number(decoder, 0, 1, &decoder_value) ||
-        (input_before_render &&
-         !parse_number(input_before_render, 0, 1, &input_before_render_value)) ||
-        (nv12_upload && !parse_number(nv12_upload, 0, 1, &nv12_value)) ||
-        (dedicated_reader && !parse_number(dedicated_reader, 0, 1, &dedicated_reader_value)))
-        return false;
-    settings->vsync = vsync_value != 0;
-    settings->software_decoder = decoder_value != 0;
-    settings->input_before_render = input_before_render_value != 0;
-    settings->nv12_upload = nv12_value != 0;
-    settings->dedicated_reader = dedicated_reader_value != 0;
+    while (fields) {
+        char *key = strsep(&fields, "\t");
+        char *text = strchr(key, '=');
+        if (!text)
+            return false;
+        *text++ = '\0';
+        int setting = setting_for_key(key);
+        unsigned int value;
+        if (setting < 0 || settings->is_set[setting] ||
+            !parse_number(text, 0, 65535, &value) || !valid_setting(setting, value))
+            return false;
+        settings->is_set[setting] = true;
+        settings->values[setting] = value;
+    }
     return true;
+}
+
+static bool read_host_entry(char *address, char *fields, struct host_list *list)
+{
+    if (!fields)
+        return false;
+    char *port_text = strsep(&fields, "\t");
+    if (!fields)
+        return false;
+    char *label = strsep(&fields, "\t");
+    const char *format = strsep(&fields, "\t");
+    unsigned int port;
+    struct moonlight_host host = {0};
+    if (!parse_number(port_text, 1, 65535, &port) || !make_host(&host, address, port, label))
+        return false;
+
+    if (format) {
+        unsigned int legacy_bitrate;
+        // Legacy rows start with a concrete bitrate. Import the PC with no overrides.
+        if (strcmp(format, pc_settings_column) == 0) {
+            if (!read_settings(fields, &host.settings))
+                return false;
+        } else if (!parse_bitrate(format, &legacy_bitrate)) {
+            return false;
+        }
+    }
+    return add_host_entry(list, &host) >= 0;
 }
 
 int read_host_entries(FILE *input, struct host_list *list)
 {
     struct host_list result = {0};
-    char line[420];
-    while (fgets(line, sizeof(line), input)) {
-        char *newline = strchr(line, '\n');
-        if (!newline)
-            return -1;
-        *newline = '\0';
-        char *port_text = strchr(line, '\t');
-        if (!port_text)
-            return -1;
-        *port_text++ = '\0';
-        char *label = strchr(port_text, '\t');
-        if (!label)
-            return -1;
-        *label++ = '\0';
-        char *settings = strchr(label, '\t');
-        if (settings)
-            *settings++ = '\0';
-        unsigned int port;
-        if (!parse_number(port_text, 1, 65535, &port))
-            return -1;
-        struct moonlight_host host = {0};
-        if (!make_host(&host, line, port, label) ||
-            (settings && !read_settings(settings, &host.settings)) ||
-            add_host_entry(&result, &host) < 0)
-            return -1;
+    bool read_defaults = false;
+    char *line = NULL;
+    size_t capacity = 0;
+    int status = 0;
+    for (ssize_t length; (length = getline(&line, &capacity, input)) >= 0;) {
+        if (length == 0 || line[length - 1] != '\n' || memchr(line, '\0', length)) {
+            status = -1;
+            break;
+        }
+        line[length - 1] = '\0';
+        char *fields = line;
+        char *address = strsep(&fields, "\t");
+        if (strcmp(address, global_settings_row) == 0) {
+            if (read_defaults || !read_settings(fields, &result.defaults)) {
+                status = -1;
+                break;
+            }
+            read_defaults = true;
+        } else if (!read_host_entry(address, fields, &result)) {
+            status = -1;
+            break;
+        }
     }
-    if (ferror(input))
-        return -1;
-    *list = result;
-    return 0;
+    if (!feof(input) || ferror(input))
+        status = -1;
+    free(line);
+    if (status == 0)
+        *list = result;
+    return status;
 }
 
 int load_host_list(const char *path, struct host_list *list)
@@ -156,6 +222,28 @@ int load_host_list(const char *path, struct host_list *list)
     return result;
 }
 
+static bool write_settings(FILE *output, const struct stream_settings *settings)
+{
+    for (int i = 0; i < STREAM_SETTING_COUNT; ++i)
+        if (settings->is_set[i] && fprintf(output, "\t%s=%u", stream_setting_definitions[i].key,
+                                           settings->values[i]) < 0)
+            return false;
+    return fputc('\n', output) != EOF;
+}
+
+static bool write_host_entries(FILE *output, const struct host_list *list)
+{
+    if (fputs(global_settings_row, output) == EOF || !write_settings(output, &list->defaults))
+        return false;
+    for (int i = 0; i < list->count; ++i) {
+        const struct moonlight_host *host = &list->entries[i];
+        if (fprintf(output, "%s\t%u\t%s\t%s", host->address, host->port, host->label,
+                    pc_settings_column) < 0 || !write_settings(output, &host->settings))
+            return false;
+    }
+    return true;
+}
+
 static int write_host_list(const char *path, const struct host_list *list)
 {
     char *temporary;
@@ -166,22 +254,7 @@ static int write_host_list(const char *path, const struct host_list *list)
     if (fd >= 0) {
         FILE *output = fdopen(fd, "w");
         if (output) {
-            bool written = true;
-            for (int i = 0; i < list->count && written; ++i) {
-                const struct moonlight_host *host = &list->entries[i];
-                const char *input = "";
-                const char *nv12 = "";
-                if (host->settings.nv12_upload || host->settings.dedicated_reader)
-                    nv12 = host->settings.nv12_upload ? "\t1" : "\t0";
-                if (host->settings.input_before_render || nv12[0])
-                    input = host->settings.input_before_render ? "\t1" : "\t0";
-                written = fprintf(output, "%s\t%u\t%s\t%u\t%d\t%d%s%s%s\n",
-                                  host->address, host->port, host->label,
-                                  host->settings.bitrate_kbps, host->settings.vsync,
-                                  host->settings.software_decoder,
-                                  input, nv12, host->settings.dedicated_reader ? "\t1" : "") >= 0;
-            }
-            written = written && fflush(output) == 0 && fsync(fd) == 0;
+            bool written = write_host_entries(output, list) && fflush(output) == 0 && fsync(fd) == 0;
             if (fclose(output) == 0 && written)
                 result = rename(temporary, path);
         } else {
@@ -194,17 +267,26 @@ static int write_host_list(const char *path, const struct host_list *list)
     return result;
 }
 
-static int persist_host(const char *path, struct host_list *list,
-                        const struct moonlight_host *host, bool settings_only)
+static int update_host_list(struct host_list *list, const struct moonlight_host *host,
+                            const struct stream_settings *settings)
 {
-    if (!path) {
-        if (!settings_only)
-            return add_host_entry(list, host);
-        int index = find_host(list, host);
-        if (index >= 0)
-            list->entries[index].settings = host->settings;
-        return index;
+    if (!settings)
+        return add_host_entry(list, host);
+    if (!host) {
+        list->defaults = *settings;
+        return 0;
     }
+    int index = find_host(list, host);
+    if (index >= 0)
+        list->entries[index].settings = *settings;
+    return index;
+}
+
+static int persist_host_list(const char *path, struct host_list *list,
+                             const struct moonlight_host *host, const struct stream_settings *settings)
+{
+    if (!path)
+        return update_host_list(list, host, settings);
 
     char *lock_path;
     if (asprintf(&lock_path, "%s.lock", path) < 0)
@@ -219,13 +301,10 @@ static int persist_host(const char *path, struct host_list *list,
         struct host_list current = *list;
         if (load_host_list(path, &current) >= 0) {
             int previous_count = current.count;
-            index = settings_only ? find_host(&current, host) : add_host_entry(&current, host);
-            if (index >= 0 && settings_only)
-                current.entries[index].settings = host->settings;
-            if (index >= 0 && (settings_only || current.count != previous_count)) {
-                if (write_host_list(path, &current) < 0)
-                    index = -1;
-            }
+            index = update_host_list(&current, host, settings);
+            if (index >= 0 && (settings || current.count != previous_count) &&
+                write_host_list(path, &current) < 0)
+                index = -1;
             if (index >= 0)
                 *list = current;
         }
@@ -236,13 +315,15 @@ static int persist_host(const char *path, struct host_list *list,
 
 int save_host(const char *path, struct host_list *list, const struct moonlight_host *host)
 {
-    return persist_host(path, list, host, false);
+    return persist_host_list(path, list, host, NULL);
 }
 
-int save_host_settings(const char *path, struct host_list *list, const struct moonlight_host *host)
+int save_stream_settings(const char *path, struct host_list *list,
+                         const struct moonlight_host *host, const struct stream_settings *settings)
 {
-    if (host->settings.bitrate_kbps < MIN_BITRATE_KBPS ||
-        host->settings.bitrate_kbps > MAX_BITRATE_KBPS)
-        return -1;
-    return persist_host(path, list, host, true);
+    for (int i = 0; i < STREAM_SETTING_COUNT; ++i)
+        if (settings->is_set[i] && (!valid_setting(i, settings->values[i]) ||
+                                    (host && stream_setting_definitions[i].global_only)))
+            return -1;
+    return persist_host_list(path, list, host, settings);
 }

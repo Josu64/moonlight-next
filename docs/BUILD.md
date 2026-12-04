@@ -221,13 +221,15 @@ rtk proxy make frontend-discover
 rtk proxy make frontend-check
 ```
 
-`frontend-install` creates **Tools → Moonlight Preview** beside the smoke Pak. Run `rtk proxy make frontend-update` for an existing installation. Either includes the baseline engine and, when present, the locally extracted Cedar runtime after verifying its SHA-256 manifest. Keep the development Pak local. The saved list and client identity live in `Moonlight/hosts.tsv` and `Moonlight/keys` under NextUI userdata. On first launch, the preview imports any PC preconfigured in the old Pak. `frontend-discover` scans the LAN over USB, and `frontend-check` lists apps on the first saved host.
+`frontend-install` creates **Tools → Moonlight Preview** beside the smoke Pak. Run `rtk proxy make frontend-update` for an existing installation. Either includes the baseline engine and, when present, the locally extracted Cedar runtime after verifying its SHA-256 manifest. Keep the development Pak local. The saved list and streaming settings live in `Moonlight/hosts.tsv` under NextUI userdata. The client identity lives in `Moonlight/keys`. On first launch, the preview imports any PC preconfigured in the old Pak. `frontend-discover` scans the LAN over USB, and `frontend-check` lists apps on the first saved host.
 
 Use **Add PC** to scan or enter a host address. For a new pairing, enter the four-digit handheld PIN in Vibepollo's **PIN** page. The preview saves the PC after the engine confirms pairing. Keep private keys under NextUI userdata.
 
-On the handheld, highlight a saved PC and press **X** to open **Streaming settings**. Choose a bitrate preset at 4, 8, or 12 Mbps, or enter a custom value from 1,000 to 30,000 kbps. **Start** saves settings per PC. The default profile requests 720 × 480, 60 FPS, H.264, and 8 Mbps, with planar upload, VSync off, and Cedar when available. The decoder setting can force FFmpeg. Set **Input before render** to **On** to use the tested input scheduling mode for that PC.
+Open **Settings** to set defaults for all PCs. On a saved PC, press **X · Customize** to choose specific values in **PC Settings** or select **Default** to inherit the current global value. Choose a bitrate preset at 4, 8, or 12 Mbps, or enter a custom value from 1,000 to 30,000 kbps. **Start** saves either screen. The factory settings request 720 × 480, 60 FPS, H.264, and 8 Mbps, with planar upload, VSync off, and Cedar when available. The decoder setting can force FFmpeg. `frontend-check` prints the effective settings for the first saved PC.
 
 Choose the Windows PC and an app. Use **Start + Select + L1 + R1** to end the host session and see the streamed session summary. It shows the requested bitrate, decoder, received and presented FPS, dropped frames, sequence gaps, and latest network RTT estimate. Back out to NextUI with **B**. For long runs, read the tail of the handheld log over ADB because Cedar emits per-frame diagnostics. `rtk proxy make frontend-logs` reads the full latest launcher and engine output.
+
+For a clean handheld check, launch a staged copy of the Pak with `USERDATA_PATH` set to a verified temporary directory or a directory inside the test Pak. Add and pair the test PC from that copy. The installed Pak keeps its own userdata.
 
 With SDL2, SDL2_ttf, and SDL2_image available through `pkg-config` on the Mac, `rtk proxy make frontend-preview` opens a 720 × 480 window with sample apps. Navigate with the arrow keys and use **A** to confirm and **B** to go back.
 

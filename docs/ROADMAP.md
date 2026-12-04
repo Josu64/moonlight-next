@@ -66,6 +66,8 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Build and install per-PC streaming settings and a post-session performance summary.
 - [x] Verify a changed profile persists and the summary reports a live handheld session. The 4 Mbps Desktop run confirmed the engine request and the on-device Cedar summary.
   - **Input before render** is available per PC in version 0.0.11. [Optimization notes](CEDAR_OPTIMIZATION.md#input-before-render)
+- [x] Add global streaming defaults and per-PC overrides. A scripted macOS UI check covered custom bitrate, saving and canceling, and restoring inheritance. The H700 frontend loaded empty, legacy, inherited, and overridden data in isolation.
+- [ ] Pair from the clean Moonlight Settings Test Pak and confirm that a live Desktop stream uses the effective bitrate. [Settings controls](UI.md#streaming-settings-and-session-summary)
 
 ## Phase 6 packaging and reliability
 

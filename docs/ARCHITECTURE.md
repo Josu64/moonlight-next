@@ -20,9 +20,13 @@ Adopt a hardware backend only after it passes correctness, cleanup, and repeated
 
 The live Cedar path copies out of each NV12 picture before returning it to Cedar. The SDL queue owns the converted 8-bit YUV420 frame through libavutil references. This keeps the decoder's ION buffers off the rendering thread and lets the existing YUV upload path serve both decoders.
 
+## Streaming settings
+
+The frontend reads global defaults and sparse PC overrides from `hosts.tsv`. It resolves each effective value from the PC override, global default, then factory default. Both settings screens use the same definitions. Set a definition’s `global_only` flag to exclude it from PC settings and always resolve it from the global or factory value. [Settings definitions and persistence](../src/frontend-hosts.c)
+
 ## Dedicated H700 controller reader
 
-The Preview frontend stores `dedicated_reader` per PC and passes it to the engine as `MOONLIGHT_DEDICATED_READER`. Older profile rows default to off. The development stream helper accepts the same environment variable for tests. [Profile persistence](../src/frontend-hosts.c) · [Preview engine launcher](../phase5/engine.sh) · [Development stream helper](../scripts/baseline-device.sh)
+The Preview frontend resolves the dedicated reader from the PC override, global default, or factory default of off. It passes the result to the engine as `MOONLIGHT_DEDICATED_READER`. The development stream helper accepts the same environment variable for tests. [Profile persistence](../src/frontend-hosts.c) · [Preview engine launcher](../phase5/engine.sh) · [Development stream helper](../scripts/baseline-device.sh)
 
 The reader checks the installed SDL mapping and matches the built-in `ANBERNIC-keys` evdev device by name, IDs, and supported controls. It opens the matching device read-only and polls it on a worker thread. The mapping translates raw H700 controls to the same SDL button and axis values used by NextUI. The physical **A** arrives as `BTN_SOUTH` (304) and retains its SDL **B** and Windows **XInput B** mapping. Trigger keys are converted to trigger axes. Treat the mapping table as part of the supported device layout when porting to other hardware. [Reader source](../baseline/controller-reader.c) · [Verified input hardware](HARDWARE.md) · [Pinned NextUI H700 input codes](https://github.com/LoveRetro/NextUI/blob/39a06deadfdd2bd08209208ff40752c8e51a449d/workspace/h700/platform/platform.h#L59-L106)
 

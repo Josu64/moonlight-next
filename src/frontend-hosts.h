@@ -9,13 +9,30 @@ enum {
     MIN_BITRATE_KBPS = 1000, DEFAULT_BITRATE_KBPS = 8000, MAX_BITRATE_KBPS = 30000
 };
 
+enum stream_setting {
+    STREAM_BITRATE,
+    STREAM_VSYNC,
+    STREAM_DECODER,
+    STREAM_NV12_UPLOAD,
+    STREAM_INPUT_BEFORE_RENDER,
+    STREAM_DEDICATED_READER,
+    STREAM_SETTING_COUNT
+};
+
+struct stream_setting_definition {
+    const char *key;
+    const char *label;
+    const char *const *choices;
+    unsigned int choice_count;
+    unsigned int default_value;
+    bool global_only;
+};
+
+extern const struct stream_setting_definition stream_setting_definitions[STREAM_SETTING_COUNT];
+
 struct stream_settings {
-    unsigned int bitrate_kbps;
-    bool vsync;
-    bool software_decoder;
-    bool input_before_render;
-    bool nv12_upload;
-    bool dedicated_reader;
+    unsigned int values[STREAM_SETTING_COUNT];
+    bool is_set[STREAM_SETTING_COUNT];
 };
 
 struct moonlight_host {
@@ -28,6 +45,7 @@ struct moonlight_host {
 struct host_list {
     struct moonlight_host entries[HOST_LIMIT];
     int count;
+    struct stream_settings defaults;
 };
 
 bool make_host(struct moonlight_host *host, const char *address,
@@ -38,7 +56,11 @@ int read_host_entries(FILE *input, struct host_list *list);
 int load_host_list(const char *path, struct host_list *list);
 /* Adds or selects the endpoint and returns its index in the refreshed list. */
 int save_host(const char *path, struct host_list *list, const struct moonlight_host *host);
-int save_host_settings(const char *path, struct host_list *list, const struct moonlight_host *host);
+/* A null host updates the global defaults. */
+int save_stream_settings(const char *path, struct host_list *list,
+                         const struct moonlight_host *host, const struct stream_settings *settings);
+struct stream_settings resolve_stream_settings(const struct stream_settings *defaults,
+                                               const struct stream_settings *overrides);
 bool parse_bitrate(const char *text, unsigned int *bitrate);
 
 #endif
