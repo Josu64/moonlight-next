@@ -4,5 +4,5 @@
   "description": "Find PCs, pair, and stream apps",
   "platforms": ["h700"],
   "launch": "launch.sh",
-  "version": "0.0.13"
+  "version": "0.0.14"
 }

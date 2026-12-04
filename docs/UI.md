@@ -22,6 +22,14 @@ In the 0.0.8 preview, a macOS check exercised the settings controls, saved one P
 
 The version 0.0.11 settings check saved and reloaded **Input before render** and verified the engine arguments for both states. The deployed frontend listed apps with the saved 4 Mbps profile and read the enabled mode from an isolated copy of that profile.
 
+## In-stream menu
+
+In Moonlight Preview 0.0.14, tap **M** to open the menu. Video and audio continue while the menu is open. Use the D-pad to move, **A** to select, and **B** to go back. **Continue** returns to the stream, and **End Session** asks for confirmation before ending the session on the PC.
+
+- **M + Start** sends the controller's Guide button to the PC. Hold **M** first.
+- **M + R3** toggles **Mouse Mode**. The left stick moves the PC pointer. **R2** clicks left and **R1** clicks right.
+- **Keyboard** sends text to the focused field on the PC. It also offers **Shift**, **Space**, **Backspace**, **Enter**, and **Esc**. Enter and Esc send the key and close the overlay.
+
 ## End session
 
 In Moonlight Preview 0.0.13, **Start + Select + L1 + R1** disconnects the handheld and requests that the PC end the streamed app's session. After disconnecting, the engine checks the paired host's current app ID before sending the request. If the PC refuses or cannot confirm the request, the app list shows an error. Unintentional disconnects leave the host session available to resume.

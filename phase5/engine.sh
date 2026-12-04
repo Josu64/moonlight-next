@@ -44,6 +44,7 @@ case "${1:-}" in
         export SDL_RENDER_VSYNC="$6" MOONLIGHT_CEDAR_UPLOAD=planar
         export MOONLIGHT_INPUT_BEFORE_RENDER="$input_before_render"
         export MOONLIGHT_END_SESSION_ON_DISCONNECT=1
+        export MOONLIGHT_OVERLAY_APP="$4"
         export MOONLIGHT_SESSION_STATS_FD=3
         if [ "$7" = auto ] && [ -r cedar/libawh264.so ]; then
             cedar_dir="$PWD/cedar"

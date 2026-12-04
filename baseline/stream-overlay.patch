@@ -1,0 +1,372 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 9f05c28..47c7251 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -167,14 +167,15 @@ if (SOFTWARE_FOUND)
+   target_include_directories(moonlight PRIVATE ${AVCODEC_INCLUDE_DIRS} ${AVUTIL_INCLUDE_DIRS})
+   target_link_libraries(moonlight ${AVCODEC_LIBRARIES} ${AVUTIL_LIBRARIES})
+   if(SDL_FOUND)
++    pkg_check_modules(SDL_TTF REQUIRED SDL2_ttf)
+     list(APPEND MOONLIGHT_DEFINITIONS HAVE_SDL)
+     list(APPEND MOONLIGHT_OPTIONS SDL)
+     target_sources(moonlight PRIVATE ./src/video/sdl.c ./src/audio/sdl.c ./src/input/sdl.c)
+     target_sources(moonlight PRIVATE ./src/video/cedar-client.c
+-                   ./src/video/cedar.c ./src/video/cedar_sync.c ./src/latency-trace.c)
++                   ./src/video/cedar.c ./src/video/cedar_sync.c ./src/latency-trace.c ./src/stream-overlay.c)
+     target_link_libraries(moonlight "-Wl,--export-dynamic-symbol=SemTimedWait")
+-    target_include_directories(moonlight PRIVATE ${SDL_INCLUDE_DIRS})
+-    target_link_libraries(moonlight ${SDL_LIBRARIES})
++    target_include_directories(moonlight PRIVATE ${SDL_INCLUDE_DIRS} ${SDL_TTF_INCLUDE_DIRS})
++    target_link_libraries(moonlight ${SDL_LIBRARIES} ${SDL_TTF_LIBRARIES})
+   endif()
+   if(X11_FOUND)
+     list(APPEND MOONLIGHT_DEFINITIONS HAVE_X11)
+diff --git a/src/input/sdl.c b/src/input/sdl.c
+index acec8a9..b8b3686 100644
+--- a/src/input/sdl.c
++++ b/src/input/sdl.c
+@@ -19,6 +19,7 @@
+ 
+ #include "sdl.h"
+ #include "../sdl.h"
++#include "../stream-overlay.h"
+ #include "../latency-trace.h"
+ 
+ #include <Limelight.h>
+@@ -45,6 +46,9 @@ typedef struct _GAMEPAD_STATE {
+   short leftStickX, leftStickY;
+   short rightStickX, rightStickY;
+   int buttons;
++  unsigned held_buttons, suppressed_buttons, suppressed_axes;
++  Sint16 physical_axes[SDL_CONTROLLER_AXIS_MAX];
++  bool built_in, menu_held, menu_used, left_click, right_click;
+   SDL_JoystickID sdl_id;
+   SDL_GameController* controller;
+ #if !SDL_VERSION_ATLEAST(2, 0, 9)
+@@ -388,6 +392,8 @@ static void add_gamepad(int joystick_index) {
+   // Create a new gamepad state
+   state = get_gamepad(joystick_id, true);
+   state->controller = controller;
++  const char *name = SDL_JoystickName(joystick);
++  state->built_in = name && strcmp(name, "ANBERNIC-keys") == 0;
+ 
+ #if !SDL_VERSION_ATLEAST(2, 0, 9)
+   state->haptic = SDL_HapticOpenFromJoystick(joystick);
+@@ -404,9 +410,27 @@ static void add_gamepad(int joystick_index) {
+   sdl_gamepads++;
+ }
+ 
++static void set_mouse_button(bool *held, bool pressed, int button) {
++  if (*held != pressed) {
++    LiSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, button);
++    *held = pressed;
++  }
++}
++
++static void release_gamepad_mouse(PGAMEPAD_STATE pad) {
++  set_mouse_button(&pad->left_click, false, BUTTON_LEFT);
++  set_mouse_button(&pad->right_click, false, BUTTON_RIGHT);
++}
++
++void sdlinput_release_mouse(void) {
++  for (int i = 0; i < MAX_GAMEPADS; ++i)
++    release_gamepad_mouse(&gamepads[i]);
++}
++
+ static void remove_gamepad(SDL_JoystickID sdl_id) {
+   for (int i = 0;i<MAX_GAMEPADS;i++) {
+     if (gamepads[i].initialized && gamepads[i].sdl_id == sdl_id) {
++      release_gamepad_mouse(&gamepads[i]);
+ #if !SDL_VERSION_ATLEAST(2, 0, 9)
+       if (gamepads[i].haptic_effect_id >= 0) {
+         SDL_HapticDestroyEffect(gamepads[i].haptic, gamepads[i].haptic_effect_id);
+@@ -453,6 +477,158 @@ void sdlinput_log_activity(void) {
+   printf("Controller events sent: buttons=%lu axes=%lu\n", button_events_sent, axis_events_sent);
+ }
+ 
++enum { STICK_DEAD_ZONE = 5000, TRIGGER_THRESHOLD = 16000, MOUSE_STEP_MS = 12 };
++
++static void neutralize_gamepads(void) {
++  for (int i = 0; i < MAX_GAMEPADS; ++i) {
++    PGAMEPAD_STATE pad = &gamepads[i];
++    if (!pad->initialized)
++      continue;
++    release_gamepad_mouse(pad);
++    pad->suppressed_buttons |= pad->held_buttons;
++    for (int axis = 0; axis < SDL_CONTROLLER_AXIS_MAX; ++axis) {
++      if (SDL_abs(pad->physical_axes[axis]) > STICK_DEAD_ZONE)
++        pad->suppressed_axes |= 1u << axis;
++    }
++    if (pad->buttons || pad->leftTrigger || pad->rightTrigger || pad->leftStickX ||
++        pad->leftStickY || pad->rightStickX || pad->rightStickY) {
++      pad->buttons = pad->leftTrigger = pad->rightTrigger = 0;
++      pad->leftStickX = pad->leftStickY = pad->rightStickX = pad->rightStickY = 0;
++      LiSendMultiControllerEvent(pad->id, activeGamepadMask, 0, 0, 0, 0, 0, 0, 0);
++    }
++  }
++}
++
++static void send_guide(PGAMEPAD_STATE pad, bool pressed) {
++  bool held = (pad->buttons & SPECIAL_FLAG) != 0;
++  if (held == pressed)
++    return;
++  if (pressed)
++    pad->buttons |= SPECIAL_FLAG;
++  else
++    pad->buttons &= ~SPECIAL_FLAG;
++  LiSendMultiControllerEvent(pad->id, activeGamepadMask, pad->buttons, pad->leftTrigger,
++                             pad->rightTrigger, pad->leftStickX, pad->leftStickY,
++                             pad->rightStickX, pad->rightStickY);
++}
++
++// Handle local input before updating the gamepad state sent to the host.
++static bool overlay_button(PGAMEPAD_STATE pad, SDL_GameControllerButton button,
++                           bool pressed, bool *quit) {
++  unsigned mask = 1u << button;
++  bool visible = stream_overlay_visible();
++  bool mouse_mode = stream_overlay_mouse_mode();
++  if (pressed)
++    pad->held_buttons |= mask;
++  else
++    pad->held_buttons &= ~mask;
++  const unsigned quit_mask = (1u << SDL_CONTROLLER_BUTTON_START) |
++                             (1u << SDL_CONTROLLER_BUTTON_BACK) |
++                             (1u << SDL_CONTROLLER_BUTTON_LEFTSHOULDER) |
++                             (1u << SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
++  if ((pad->held_buttons & quit_mask) == quit_mask) {
++    *quit = true;
++    return true;
++  }
++
++  if (pad->built_in && button == SDL_CONTROLLER_BUTTON_GUIDE) {
++    if (pressed) {
++      pad->menu_held = true;
++      pad->menu_used = false;
++    } else {
++      if (pad->menu_held && !pad->menu_used)
++        stream_overlay_toggle();
++      pad->menu_held = false;
++      pad->suppressed_buttons &= ~mask;
++    }
++  } else if (pad->suppressed_buttons & mask) {
++    if (!pressed) {
++      pad->suppressed_buttons &= ~mask;
++      if (pad->built_in && button == SDL_CONTROLLER_BUTTON_START)
++        send_guide(pad, false);
++    }
++  } else if (pad->built_in && pad->menu_held && pressed &&
++             (button == SDL_CONTROLLER_BUTTON_START || button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)) {
++    pad->menu_used = true;
++    pad->suppressed_buttons |= mask;
++    if (button == SDL_CONTROLLER_BUTTON_START)
++      send_guide(pad, true);
++    else
++      stream_overlay_toggle_mouse();
++  } else if (visible) {
++    if (pressed) {
++      pad->suppressed_buttons |= mask;
++      // The H700 built-in pad presents the physical A and B as SDL B and A.
++      if (pad->built_in && button <= SDL_CONTROLLER_BUTTON_B)
++        button = button == SDL_CONTROLLER_BUTTON_A ? SDL_CONTROLLER_BUTTON_B : SDL_CONTROLLER_BUTTON_A;
++      *quit = stream_overlay_navigate(button);
++    }
++  } else if (mouse_mode && pad->built_in && button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
++    set_mouse_button(&pad->right_click, pressed, BUTTON_RIGHT);
++  } else {
++    if (pad->menu_held && pressed)
++      pad->menu_used = true;
++    return false;
++  }
++  if (visible != stream_overlay_visible() || mouse_mode != stream_overlay_mouse_mode())
++    neutralize_gamepads();
++  return true;
++}
++
++static bool overlay_axis(PGAMEPAD_STATE pad, Uint8 axis, Sint16 value) {
++  if (axis >= SDL_CONTROLLER_AXIS_MAX)
++    return false;
++  pad->physical_axes[axis] = value;
++  unsigned mask = 1u << axis;
++  if (pad->suppressed_axes & mask) {
++    if (SDL_abs(value) <= STICK_DEAD_ZONE)
++      pad->suppressed_axes &= ~mask;
++    return true;
++  }
++  if (stream_overlay_visible())
++    return true;
++  if (!pad->built_in || !stream_overlay_mouse_mode())
++    return false;
++  if (axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) {
++    set_mouse_button(&pad->left_click, value >= TRIGGER_THRESHOLD, BUTTON_LEFT);
++    return true;
++  }
++  return axis == SDL_CONTROLLER_AXIS_LEFTX || axis == SDL_CONTROLLER_AXIS_LEFTY;
++}
++
++static short mouse_step(const GAMEPAD_STATE *pad, int axis) {
++  if (pad->suppressed_axes & (1u << axis))
++    return 0;
++  int value = pad->physical_axes[axis];
++  int magnitude = SDL_abs(value) - STICK_DEAD_ZONE;
++  if (magnitude <= 0)
++    return 0;
++  int speed = 1 + magnitude * magnitude / 64000000;
++  return value < 0 ? -speed : speed;
++}
++
++Uint64 sdlinput_update_mouse(Uint64 now) {
++  static Uint64 next_tick;
++  if (stream_overlay_mouse_mode() && !stream_overlay_visible()) {
++    for (int i = 0; i < MAX_GAMEPADS; ++i) {
++      const GAMEPAD_STATE *pad = &gamepads[i];
++      if (!pad->initialized || !pad->built_in)
++        continue;
++      short x = mouse_step(pad, SDL_CONTROLLER_AXIS_LEFTX);
++      short y = mouse_step(pad, SDL_CONTROLLER_AXIS_LEFTY);
++      if (!x && !y)
++        break;
++      if (now >= next_tick) {
++        LiSendMouseMoveEvent(x, y);
++        next_tick = now + MOUSE_STEP_MS;
++      }
++      return next_tick;
++    }
++  }
++  next_tick = 0;
++  return 0;
++}
++
+ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event) {
+   int button = 0;
+   unsigned char touchEventType;
+@@ -556,6 +732,8 @@ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event) {
+     gamepad = get_gamepad(event->caxis.which, false);
+     if (!gamepad)
+       return SDL_NOTHING;
++    if (stream_overlay_enabled() && overlay_axis(gamepad, event->caxis.axis, event->caxis.value))
++      return SDL_NOTHING;
+     switch (event->caxis.axis) {
+     case SDL_CONTROLLER_AXIS_LEFTX:
+       gamepad->leftStickX = event->caxis.value;
+@@ -588,6 +766,11 @@ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event) {
+       return SDL_NOTHING;
+     if (event->cbutton.button >= SDL_arraysize(SDL_TO_LI_BUTTON_MAP))
+       return SDL_NOTHING;
++    if (stream_overlay_enabled()) {
++      bool quit = false;
++      if (overlay_button(gamepad, event->cbutton.button, event->type == SDL_CONTROLLERBUTTONDOWN, &quit))
++        return quit ? SDL_QUIT_APPLICATION : SDL_NOTHING;
++    }
+ 
+     if (event->type == SDL_CONTROLLERBUTTONDOWN)
+       gamepad->buttons |= SDL_TO_LI_BUTTON_MAP[event->cbutton.button];
+diff --git a/src/input/sdl.h b/src/input/sdl.h
+index 95d7c29..b159110 100644
+--- a/src/input/sdl.h
++++ b/src/input/sdl.h
+@@ -25,6 +25,8 @@ extern int sdl_gamepads;
+ void sdlinput_init(char* mappings);
+ void sdlinput_log_activity(void);
+ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event);
++Uint64 sdlinput_update_mouse(Uint64 now);
++void sdlinput_release_mouse(void);
+ void sdlinput_rumble(unsigned short controller_id, unsigned short low_freq_motor, unsigned short high_freq_motor);
+ void sdlinput_rumble_triggers(unsigned short controller_id, unsigned short left_trigger, unsigned short right_trigger);
+ void sdlinput_set_motion_event_state(unsigned short controller_id, unsigned char motion_type, unsigned short report_rate_hz);
+diff --git a/src/sdl.c b/src/sdl.c
+index 14c396d..9a815bc 100644
+--- a/src/sdl.c
++++ b/src/sdl.c
+@@ -23,6 +23,7 @@
+ #include "sdl.h"
+ #include "input/sdl.h"
+ #include "latency-trace.h"
++#include "stream-overlay.h"
+ 
+ #include <dlfcn.h>
+ #include <fcntl.h>
+@@ -148,6 +149,7 @@ void sdl_init(int width, int height, bool fullscreen) {
+     exit(1);
+   }
+   latency_trace_init();
++  stream_overlay_init(renderer);
+ }
+ 
+ void sdl_record_decode_unit(uint32_t sequence) {
+@@ -222,6 +224,15 @@ void sdl_queue_frame(const AVFrame *frame, const struct latency_frame *trace) {
+   SDL_UnlockMutex(mutex);
+ }
+ 
++static void redraw_overlay(SDL_Texture *background) {
++  if (background)
++    SDL_RenderCopy(renderer, background, NULL, NULL);
++  else
++    SDL_RenderClear(renderer);
++  stream_overlay_draw();
++  SDL_RenderPresent(renderer);
++}
++
+ static bool handle_sdl_event(SDL_Event *event) {
+   switch (sdlinput_handle_event(window, event)) {
+   case SDL_QUIT_APPLICATION:
+@@ -276,6 +287,7 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
+   const struct video_counts start = video_snapshot();
+   struct video_counts previous = start;
+   SDL_SetRelativeMouseMode(SDL_TRUE);
++  SDL_Texture *last_texture = NULL;
+ 
+   while (!done) {
+     Uint64 now = SDL_GetTicks64();
+@@ -301,14 +313,20 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
+     Uint64 wake_at = deadline && deadline < next_report ? deadline : next_report;
+     if (lid_fd >= 0 && next_lid_check < wake_at)
+       wake_at = next_lid_check;
++    Uint64 mouse_tick = sdlinput_update_mouse(now);
++    if (mouse_tick && mouse_tick < wake_at)
++      wake_at = mouse_tick;
+     uint64_t wait_begin = trace_active ? latency_trace_now() : 0;
+     int event_ready = SDL_WaitEventTimeout(&event, (int)(wake_at - now));
+     if (trace_active)
+       latency_trace_loop(LATENCY_EVENT_WAIT, wait_begin, latency_trace_now());
+     if (event_ready != 1)
+       continue;
+-    if (!handle_sdl_event(&event))
++    if (!handle_sdl_event(&event)) {
++      if (!done && stream_overlay_needs_redraw())
++        redraw_overlay(last_texture);
+       continue;
++    }
+ 
+     if (input_before_render) {
+       // Keep the pending frame in its slot so the decoder can replace it while input is dispatched.
+@@ -343,7 +361,10 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
+       uint64_t trace_upload = trace_active ? latency_trace_now() : 0;
+       if (uploaded == 0 && SDL_RenderCopy(renderer, texture, NULL, NULL) == 0) {
+         uint64_t trace_present_begin = trace_active ? latency_trace_now() : 0;
++        if (stream_overlay_visible() || stream_overlay_needs_redraw())
++          stream_overlay_draw();
+         SDL_RenderPresent(renderer);
++        last_texture = texture;
+         Uint64 present_end = SDL_GetPerformanceCounter();
+         uint64_t trace_present_end = trace_active ? latency_trace_now() : 0;
+         if (trace_active) {
+@@ -366,8 +387,11 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
+         fprintf(stderr, "SDL frame upload/present: %s\n", SDL_GetError());
+       }
+       av_frame_free(&frame);
++    } else if (stream_overlay_needs_redraw()) {
++      redraw_overlay(last_texture);
+     }
+   }
++  sdlinput_release_mouse();
+   if (lid_fd >= 0)
+     close(lid_fd);
+   Uint64 end_ms = SDL_GetTicks64();
+@@ -391,6 +415,7 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
+ }
+ 
+ void sdl_destroy(void) {
++  stream_overlay_destroy();
+   latency_trace_close();
+   if (pending_frame) {
+     av_frame_free(&pending_frame);

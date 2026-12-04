@@ -38,6 +38,8 @@ On December 4, 2026, Moonlight Preview 0.0.13 ran on NextUI `NextUI-20261013-0` 
 
 On the same build, the tester streamed Steam Big Picture with Cedar and pressed **L + R + Select + Start**. Paired HTTPS GameStream status polled from the handheld reported `SUNSHINE_SERVER_BUSY` during the stream and `currentgame=0` with `SUNSHINE_SERVER_FREE` afterward. The handheld log recorded acknowledgment from the ENet peer, host confirmation that the session ended, exit status 0, and successful frontend reinitialization. The tester confirmed that audio returned to the PC speakers. Filtered evidence is under `build/phase6/quit-chord-check/`.
 
+On December 4, 2026, a USB ADB probe opened the built-in `ANBERNIC-keys` controller on NextUI `NextUI-20261013-0` (`39a06de`). The installed SDL 2.28.5 mapping exposed Guide as button 8, Start as button 7, R3 as button 10, and the right trigger as an axis. A separate on-device test used the patched Moonlight Embedded `33142e5` overlay and input code with a software renderer and simulated controller and host input. It verified compositing over changing frames, suppressing menu and chord input, mouse routing, keyboard events, and the explicit end-session action. A live overlay test with the physical controls and Windows remains pending.
+
 ## NextUI paths
 
 - ADB sees `/mnt/SDCARD` as a symlink to `/mnt/sdcard`, mounted from this unit's firmware data partition. The existing tools directory is `/mnt/SDCARD/Tools/h700`. The intended install path is `/mnt/SDCARD/Tools/h700/Moonlight.pak`.

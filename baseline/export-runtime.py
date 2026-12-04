@@ -10,7 +10,8 @@ libraries = runtime / "lib"
 environment = os.environ | {"LC_ALL": "C", "LD_LIBRARY_PATH": str(libraries)}
 firmware = {
     "ld-linux-aarch64.so.1", "libc.so.6", "libm.so.6", "libdl.so.2", "libpthread.so.0",
-    "librt.so.1", "libresolv.so.2", "libSDL2-2.0.so.0", "libasound.so.2", "libudev.so.1",
+    "librt.so.1", "libresolv.so.2", "libSDL2-2.0.so.0", "libSDL2_ttf-2.0.so.0",
+    "libasound.so.2", "libudev.so.1",
     "libgcc_s.so.1", "libstdc++.so.6", "libexpat.so.1", "libz.so.1",
 }
 readelf = ["readelf", "-W"]

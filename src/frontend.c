@@ -228,6 +228,25 @@ static int read_playback_gain(FILE *output, void *userdata)
     return 0;
 }
 
+static unsigned theme_rgb(SDL_Color color)
+{
+    return (unsigned)color.r << 16 | (unsigned)color.g << 8 | color.b;
+}
+
+static void export_stream_theme(void)
+{
+    const ap_theme *theme = ap_get_theme();
+    char colors[32], font_size[12];
+    snprintf(colors, sizeof(colors), "%06x %06x %06x %06x",
+             theme_rgb(theme->text), theme_rgb(theme->highlight),
+             theme_rgb(theme->highlighted_text), theme_rgb(theme->background));
+    snprintf(font_size, sizeof(font_size), "%d",
+             ap_font_size_for_resolution(16 + ap_get_font_bump()));
+    setenv("MOONLIGHT_OVERLAY_COLORS", colors, 1);
+    setenv("MOONLIGHT_OVERLAY_FONT", theme->font_path, 1);
+    setenv("MOONLIGHT_OVERLAY_FONT_SIZE", font_size, 1);
+}
+
 static int stream_app(struct moonlight_host *host, char *title, struct session_summary *stats)
 {
     char port[6], bitrate[6];
@@ -305,7 +324,7 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
     options.status_bar = &status;
     options.footer = footer;
     options.footer_count = SDL_arraysize(footer);
-    options.help_text = "Press Start + Select + L1 + R1 to end the session on the PC.";
+    options.help_text = "Tap M during a stream for controls or to end the session.";
     while (true) {
         options.initial_index = selected;
         ap_list_result choice;
@@ -323,6 +342,7 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
             continue;
         }
 
+        export_stream_theme();
         ap_quit();
         struct session_summary stats = {0};
         int result = stream_app(catalog->host, catalog->titles[selected], &stats);

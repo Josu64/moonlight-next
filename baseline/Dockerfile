@@ -39,6 +39,11 @@ RUN git init /cedar && cd /cedar \
 
 COPY input-before-render.patch end-session-on-disconnect.patch host-setup.patch session-summary.patch audio-queue-recovery.patch h700-lid-stream.patch /nextui/
 
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    libsdl2-ttf-dev && rm -rf /var/lib/apt/lists/*
+
+COPY stream-overlay.patch stream-overlay.c stream-overlay.h /nextui/
+
 RUN cd /moonlight && git apply /nextui/h700.patch \
     && git apply /nextui/cedar-stream.patch \
     && git apply /nextui/nv12-upload.patch \
@@ -50,10 +55,12 @@ RUN cd /moonlight && git apply /nextui/h700.patch \
     && git apply /nextui/session-summary.patch \
     && git apply /nextui/audio-queue-recovery.patch \
     && git apply /nextui/h700-lid-stream.patch \
+    && git apply /nextui/stream-overlay.patch \
     && git -C third_party/moonlight-common-c apply /nextui/common-video-stats.patch \
     && cp /cedar/src/cedar.c /cedar/src/cedar.h /cedar/src/cedar_sync.c /cedar/src/cedar_sync.h \
         /cedar/include/cedarc_abi.h /nextui/cedar-client.c /nextui/cedar-client.h src/video/ \
     && cp /nextui/latency-trace.c /nextui/latency-trace.h src/ \
+    && cp /nextui/stream-overlay.c /nextui/stream-overlay.h src/ \
     && cp /nextui/discover-mdns.c libgamestream/discover.c \
     && cp /mdns/mdns.h libgamestream/ \
     && cmake -S . -B /objects -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib \
