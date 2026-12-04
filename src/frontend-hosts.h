@@ -14,6 +14,7 @@ struct stream_settings {
     bool vsync;
     bool software_decoder;
     bool input_before_render;
+    bool nv12_upload;
 };
 
 struct moonlight_host {

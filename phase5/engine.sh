@@ -41,6 +41,8 @@ case "${1:-}" in
         case "$7" in auto|ffmpeg) ;; *) exit 2 ;; esac
         input_before_render=${8:-0}
         case "$input_before_render" in 0|1) ;; *) exit 2 ;; esac
+        cedar_upload=${9:-planar}
+        case "$cedar_upload" in planar|nv12) ;; *) exit 2 ;; esac
         export SDL_RENDER_VSYNC="$6" MOONLIGHT_CEDAR_UPLOAD=planar
         export MOONLIGHT_INPUT_BEFORE_RENDER="$input_before_render"
         export MOONLIGHT_END_SESSION_ON_DISCONNECT=1
@@ -49,6 +51,7 @@ case "${1:-}" in
         if [ "$7" = auto ] && [ -r cedar/libawh264.so ]; then
             cedar_dir="$PWD/cedar"
             export CEDARC_H264_PLUGIN="$cedar_dir/libawh264.so"
+            export MOONLIGHT_CEDAR_UPLOAD="$cedar_upload"
             export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$cedar_dir"
             export MOONLIGHT_TEST_QUEUED=1
         fi

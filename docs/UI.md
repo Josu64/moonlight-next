@@ -14,7 +14,7 @@ The installed H700 build discovered the Windows PC, migrated its saved entry, an
 
 ## Streaming settings and session summary
 
-Highlight a saved PC and press **X**. The settings list offers bitrate presets, custom bitrate entry, VSync, automatic Cedar or forced FFmpeg selection, and **Input before render**. **Start** saves the settings for that PC. **B** returns to the host list. Input before render defaults to **Off**, including for profiles saved before the option was added. [Input scheduling measurements](BENCHMARKS.md#input-before-render-comparison)
+Highlight a saved PC and press **X**. The settings list offers bitrate presets, custom bitrate entry, VSync, automatic Cedar or forced FFmpeg selection, **NV12 (Cedar)**, and **Input before render**. **Start** saves the settings for that PC. **B** returns to the host list. NV12 and Input before render default to **Off**, including for older profiles. NV12 applies when streaming with Cedar and a renderer that supports native NV12. [NV12 replay measurements](BENCHMARKS.md#cedar-nv12-offline-replay) · [Input scheduling measurements](BENCHMARKS.md#input-before-render-comparison)
 
 After a stream, Moonlight displays a themed summary using the engine's counters. The frame rates are averages across the stream, and network RTT is the last estimate available before disconnect. Drops counted before display and gaps in received frame sequence are shown on separate lines. The decoder line records a Cedar-to-FFmpeg fallback when one occurred. The summary reads one record from the engine at stream exit.
 

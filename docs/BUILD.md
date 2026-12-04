@@ -126,7 +126,7 @@ MOONLIGHT_TEST_SECONDS=120 MOONLIGHT_CEDAR_UPLOAD=planar ./scripts/baseline-devi
 MOONLIGHT_TEST_SECONDS=120 MOONLIGHT_CEDAR_UPLOAD=nv12 ./scripts/baseline-device.sh stream HOST Desktop
 ```
 
-NV12 is opt-in in the development stream helper. Moonlight Preview 0.0.17 includes the code path in the engine and sets planar upload in its launcher. The renderer must advertise native NV12 and expose `SDL_UpdateNVTexture`. The Cedar callback copies each picture into a refcounted frame so it can return the decoder's buffer before handing pixels to SDL. NV12 keeps the interleaved chroma intact through that copy. The stream log reports decode callback, texture upload, and render/present call timings separately.
+NV12 is opt-in in the development stream helper and in Moonlight Preview 0.0.18 or later via **NV12 (Cedar)**. The renderer must advertise native NV12 and expose `SDL_UpdateNVTexture` to use the NV12 texture path. The Cedar callback copies each picture into a refcounted frame so it can return the decoder's buffer before handing pixels to SDL. NV12 keeps the interleaved chroma intact through that copy. The stream log reports the active Cedar upload mode and separate timings for the decode callback, texture upload, and render/present call.
 
 ### Cedar VSync comparison
 
