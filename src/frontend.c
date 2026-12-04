@@ -686,7 +686,7 @@ static int select_saved_host(struct host_list *saved, int selected, bool *open_s
     items[saved->count].label = "Add PC";
     ap_status_bar_opts status = { .show_battery = true, .show_wifi = true };
     ap_footer_item footer[] = {
-        { .button = AP_BTN_B, .label = "BACK" },
+        { .button = AP_BTN_B, .label = "BACK", .is_confirm = true },
         { .button = AP_BTN_A, .label = "OPEN", .is_confirm = true },
         { .button = AP_BTN_X, .label = "SETTINGS" },
     };
