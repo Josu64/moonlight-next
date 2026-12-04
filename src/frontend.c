@@ -593,12 +593,21 @@ static int show_apps(ap_config *config, struct moonlight_host *host, bool previe
     return result;
 }
 
+static const unsigned int preset_rates[] = {4000, DEFAULT_BITRATE_KBPS, 12000};
+enum { CUSTOM_BITRATE = SDL_arraysize(preset_rates), BITRATE_CHOICES = CUSTOM_BITRATE + 1 };
+
+static int bitrate_option(unsigned int bitrate)
+{
+    for (int i = 0; i < CUSTOM_BITRATE; ++i)
+        if (preset_rates[i] == bitrate)
+            return i;
+    return CUSTOM_BITRATE;
+}
+
 static void edit_stream_settings(const char *path, struct host_list *saved,
                                  const struct moonlight_host *host)
 {
-    static const unsigned int preset_rates[] = {4000, DEFAULT_BITRATE_KBPS, 12000};
     static const char *const preset_labels[] = {"4 Mbps (Low)", "8 Mbps (Balanced)", "12 Mbps (High)"};
-    enum { CUSTOM_BITRATE = SDL_arraysize(preset_rates), BITRATE_CHOICES = CUSTOM_BITRATE + 1 };
     struct stream_settings effective = resolve_stream_settings(&saved->defaults, host ? &host->settings : NULL);
     unsigned int custom_rate = effective.values[STREAM_BITRATE];
     char custom_label[24];
@@ -608,7 +617,7 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
         if (stream_setting_definitions[i].choice_count > max_choices)
             max_choices = stream_setting_definitions[i].choice_count;
     ap_option choices[STREAM_SETTING_COUNT][max_choices + 1];
-    ap_options_item items[STREAM_SETTING_COUNT + 1] = {0};
+    ap_options_item items[STREAM_SETTING_COUNT + 2] = {0};
     int setting_rows[STREAM_SETTING_COUNT];
     int row_count = 0;
     int custom_row = -1;
@@ -622,12 +631,9 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
         int selected = effective.values[i];
         if (i == STREAM_BITRATE) {
             count = BITRATE_CHOICES;
-            selected = CUSTOM_BITRATE;
-            for (int j = 0; j < CUSTOM_BITRATE; ++j) {
+            selected = bitrate_option(custom_rate);
+            for (int j = 0; j < CUSTOM_BITRATE; ++j)
                 choices[i][j] = (ap_option){ .label = preset_labels[j] };
-                if (preset_rates[j] == custom_rate)
-                    selected = j;
-            }
             choices[i][CUSTOM_BITRATE] = (ap_option){ .label = custom_label };
         } else {
             for (int j = 0; j < count; ++j)
@@ -648,6 +654,8 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
             items[row_count++] = (ap_options_item){ .label = "Set custom bitrate", .type = AP_OPT_CLICKABLE };
         }
     }
+    int restore_row = row_count;
+    items[row_count++] = (ap_options_item){ .label = "Restore defaults", .type = AP_OPT_CLICKABLE };
     ap_footer_item footer[] = {
         { .button = AP_BTN_B, .label = "BACK" },
         { .button = AP_BTN_START, .label = "SAVE", .is_confirm = true },
@@ -656,6 +664,7 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
         .title = host ? "PC Settings" : "Settings", .items = items, .item_count = row_count,
         .footer = footer, .footer_count = SDL_arraysize(footer), .confirm_button = AP_BTN_START,
     };
+    bool restored = false;
     while (true) {
         snprintf(custom_label, sizeof(custom_label), "%u kbps (Custom)", custom_rate);
         ap_options_list_result choice;
@@ -670,20 +679,44 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
                 int index = item->selected_option;
                 if (host && index == item->option_count - 1)
                     continue;
-                settings.is_set[i] = true;
-                settings.values[i] = index;
+                unsigned int value = index;
                 if (i == STREAM_BITRATE)
-                    settings.values[i] = index == CUSTOM_BITRATE ? custom_rate : preset_rates[index];
+                    value = index == CUSTOM_BITRATE ? custom_rate : preset_rates[index];
+                if (!host && restored && value == stream_setting_definitions[i].default_value)
+                    continue;
+                settings.is_set[i] = true;
+                settings.values[i] = value;
             }
             if (save_stream_settings(path, saved, host, &settings) < 0)
                 show_message("Couldn't save streaming settings.");
             return;
         }
-        if (choice.action != AP_ACTION_SELECTED || choice.focused_index != custom_row)
+        if (choice.action != AP_ACTION_SELECTED)
             return;
 
-        options.initial_selected_index = custom_row;
+        options.initial_selected_index = choice.focused_index;
         options.visible_start_index = choice.visible_start_index;
+        if (choice.focused_index == restore_row) {
+            struct stream_settings defaults = resolve_stream_settings(
+                host ? &saved->defaults : &(struct stream_settings){0}, NULL);
+            custom_rate = defaults.values[STREAM_BITRATE];
+            for (int i = 0; i < STREAM_SETTING_COUNT; ++i) {
+                if (setting_rows[i] < 0)
+                    continue;
+                ap_options_item *item = &items[setting_rows[i]];
+                if (host)
+                    item->selected_option = item->option_count - 1;
+                else if (i == STREAM_BITRATE)
+                    item->selected_option = bitrate_option(custom_rate);
+                else
+                    item->selected_option = defaults.values[i];
+            }
+            restored = true;
+            continue;
+        }
+        if (choice.focused_index != custom_row)
+            return;
+
         char initial[12];
         snprintf(initial, sizeof(initial), "%u", custom_rate);
         ap_keyboard_result bitrate = {0};
