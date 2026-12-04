@@ -2,6 +2,7 @@
 
 Read [DevelopmentPlan.md](DevelopmentPlan.md), [docs/HARDWARE.md](docs/HARDWARE.md), and [docs/ROADMAP.md](docs/ROADMAP.md) before choosing a target ABI, device interface, or milestone.
 
+- Keep Windows SSH aliases, LAN addresses, and capture paths in the ignored `.local/` directory.
 - Verify API, ioctl, path, and ABI assumptions against the installed firmware and pinned upstream source. Keep device observations distinct from upstream results and hypotheses.
 - Keep device inventory read-only. Use ADB by default, and keep raw diagnostics, credentials, certificates, and device-specific vendor libraries out of Git.
 - Confine development deployment to a verified temporary directory or the Pak directory. Get explicit approval for firmware, bootloader, partition, or system-library changes and for publishing code.

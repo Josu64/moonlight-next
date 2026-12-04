@@ -1,5 +1,6 @@
 /build/
 /diagnostics/
+/.local/
 .DS_Store
 /sunshine-session-*.json
 /vendor/
