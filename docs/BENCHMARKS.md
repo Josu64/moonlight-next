@@ -84,6 +84,23 @@ NV12 saved 1.29–1.34 ms of median thread CPU per frame. The longer draw/presen
 
 The local probe source, commands, device metadata, and frame timings are under ignored `build/nv12-retest/`. Run `rtk proxy python3 build/nv12-retest/summarize.py planar-first.csv` for the first run and `rtk proxy python3 build/nv12-retest/summarize.py` for the reversed run.
 
+#### Live Moonlight Benchmark NV12 comparison
+
+On December 4, 2026, Moonlight Benchmark 0.2.0 ran on the RG34XX-SP with NextUI `NextUI-20261013-0` (`39a06de`), Linux 4.9.170, and the installed SDL 2.28.5 Mali/OpenGL ES 2 renderer. Both passes used engine SHA-256 `950f3da5c9b45f1bd66ae13dceadbcb216b5c66be74c8001510bac20a59e860d`, built from Moonlight Embedded 2.7.1 (`33142e5`), and the verified TrimUI v1.1.1 Cedar runtime. Both requested Desktop at 720 × 480, 60 FPS, and 8 Mbps H.264, with queued Cedar, VSync off (swap interval 0), and input-before-render off. The tester played the same motion fixture fullscreen in each pass. Planar ran first. Each measured video window lasted 60 seconds, and the logs confirmed the requested upload format.
+
+| Metric | Planar YUV420 | NV12 |
+| --- | ---: | ---: |
+| Client CPU (% of one core, full process) | 40.1 | 31.7 |
+| Decode callback mean / p95 bucket (ms) | 2.93 / 3 | 2.59 / 3 |
+| Texture upload mean / p95 bucket (ms) | 2.255 / 3.0 | 1.652 / 2.5 |
+| Draw and present mean / p95 bucket (ms) | 0.975 / 1.4 | 0.814 / 1.1 |
+| Incoming / presented median FPS after 10 s | 33.79 / 33.60 | 34.00 / 33.80 |
+| Frames received and presented during the full pass | 1,949 | 1,909 |
+
+Both passes had zero decoded frame drops, sequence gaps, queue overflows, and render errors. Final control-channel RTT estimates were 1 ms in both passes. The CPU figure is user plus system CPU time divided by full client process elapsed time, including startup and teardown. Dividing total CPU time by presented frames gives 13.66 ms per frame for planar and 10.98 ms for NV12. This single A/B shows lower CPU use and faster texture upload with NV12 at about 34 delivered FPS. Neither mode received 58 FPS in any complete window after startup. The browser meter recorded no samples, so the frame rates come from the handheld and the upstream cadence limit remains unlocated. Physical display timing was outside this test.
+
+The client logs, timing metadata, and comparison report are under ignored `build/benchmark/nv12-ab/live.7EWzOW/`.
+
 #### Cedar VSync comparison
 
 December 3, 2026. Both 150-second passes used the same RG34XX-SP firmware, Moonlight Embedded 2.7.1, low-delay Cedar runtime, and queued 720 × 480, 60 FPS, 8 Mbps H.264 settings as the upload comparison above. Both used planar upload, the `mali / opengles2` renderer, and the same Windows controller fixture. SDL reported hint, renderer flag, and swap interval all at 1 for the on pass and all at 0 for the off pass.
