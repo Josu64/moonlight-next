@@ -265,7 +265,8 @@ static int stream_app(struct moonlight_host *host, char *title, struct session_s
                      host->settings.vsync ? "1" : "0",
                      host->settings.software_decoder ? "ffmpeg" : "auto",
                      host->settings.input_before_render ? "1" : "0",
-                     host->settings.nv12_upload ? "nv12" : "planar", NULL };
+                     host->settings.nv12_upload ? "nv12" : "planar",
+                     host->settings.dedicated_reader ? "1" : "0", NULL };
     int status = capture_engine(argv, SESSION_STATS_FD, read_session_summary, stats);
     fprintf(stderr, "Stream exited with status %d.\n", status);
     if (status == -1 && playback_gain >= 0) {
@@ -595,7 +596,7 @@ static int show_apps(ap_config *config, struct moonlight_host *host, bool previe
 static int edit_stream_settings(const char *path, struct host_list *saved, int selected)
 {
     struct moonlight_host host = saved->entries[selected];
-    enum { BITRATE, CUSTOM_BITRATE, VSYNC, DECODER, NV12_UPLOAD, INPUT_BEFORE_RENDER };
+    enum { BITRATE, CUSTOM_BITRATE, VSYNC, DECODER, NV12_UPLOAD, INPUT_BEFORE_RENDER, DEDICATED_READER };
     static const unsigned int preset_rates[] = {4000, DEFAULT_BITRATE_KBPS, 12000};
     unsigned int custom_rate = host.settings.bitrate_kbps;
     int preset_index = SDL_arraysize(preset_rates);
@@ -627,6 +628,9 @@ static int edit_stream_settings(const char *path, struct host_list *saved, int s
         [INPUT_BEFORE_RENDER] = { .label = "Input before render", .type = AP_OPT_STANDARD,
                                   .options = switches, .option_count = SDL_arraysize(switches),
                                   .selected_option = host.settings.input_before_render },
+        [DEDICATED_READER] = { .label = "Dedicated controller reader", .type = AP_OPT_STANDARD,
+                              .options = switches, .option_count = SDL_arraysize(switches),
+                              .selected_option = host.settings.dedicated_reader },
     };
     ap_footer_item footer[] = {
         { .button = AP_BTN_B, .label = "BACK" },
@@ -649,6 +653,7 @@ static int edit_stream_settings(const char *path, struct host_list *saved, int s
             host.settings.software_decoder = items[DECODER].selected_option == 1;
             host.settings.nv12_upload = items[NV12_UPLOAD].selected_option == 1;
             host.settings.input_before_render = items[INPUT_BEFORE_RENDER].selected_option == 1;
+            host.settings.dedicated_reader = items[DEDICATED_READER].selected_option == 1;
             int saved_index = save_host_settings(path, saved, &host);
             if (saved_index < 0)
                 show_message("Couldn't save streaming settings.");
@@ -723,12 +728,13 @@ static int check_apps(struct host_list *saved)
     int result = load_catalog(&catalog);
     printf("Saved PCs: %d. Host %s returned %d app(s).\n",
            saved->count, catalog.host->address, catalog.count);
-    printf("Streaming settings: %u kbps, VSync %s, decoder %s, input before render %s, NV12 %s.\n",
+    printf("Streaming settings: %u kbps, VSync %s, decoder %s, input before render %s, NV12 %s, dedicated reader %s.\n",
            catalog.host->settings.bitrate_kbps,
            catalog.host->settings.vsync ? "on" : "off",
            catalog.host->settings.software_decoder ? "FFmpeg" : "auto",
            catalog.host->settings.input_before_render ? "on" : "off",
-           catalog.host->settings.nv12_upload ? "on" : "off");
+           catalog.host->settings.nv12_upload ? "on" : "off",
+           catalog.host->settings.dedicated_reader ? "on" : "off");
     for (int i = 0; i < catalog.count; ++i)
         puts(catalog.titles[i]);
     int status = result == 0 && catalog.count > 0 ? 0 : 1;

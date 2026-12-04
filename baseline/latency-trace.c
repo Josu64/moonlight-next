@@ -173,14 +173,24 @@ static uint64_t kernel_press(uint64_t dispatch_us, unsigned *code) {
   return 0;
 }
 
-void latency_trace_input(uint64_t dispatch_us, uint64_t submit_us, unsigned sdl_button,
-                         int32_t sdl_instance, uint32_t sdl_ticks, int status) {
-  unsigned code = 0;
-  uint64_t kernel_us = kernel_press(dispatch_us, &code);
+static void log_input(uint64_t kernel_us, unsigned code, uint64_t dispatch_us, uint64_t submit_us,
+                      unsigned sdl_button, int32_t sdl_instance, uint32_t sdl_ticks, int status) {
   printf("Latency input: kernel_us=%" PRIu64 " dispatch_us=%" PRIu64
          " input_us=%" PRIu64 " sdl_button=%u evdev_code=%u sdl_instance=%" PRId32
          " sdl_ticks=%" PRIu32 " status=%d\n",
          kernel_us, dispatch_us, submit_us, sdl_button, code, sdl_instance, sdl_ticks, status);
+}
+
+void latency_trace_input(uint64_t dispatch_us, uint64_t submit_us, unsigned sdl_button,
+                         int32_t sdl_instance, uint32_t sdl_ticks, int status) {
+  unsigned code = 0;
+  uint64_t kernel_us = kernel_press(dispatch_us, &code);
+  log_input(kernel_us, code, dispatch_us, submit_us, sdl_button, sdl_instance, sdl_ticks, status);
+}
+
+void latency_trace_reader_input(uint64_t kernel_us, unsigned code, uint64_t dispatch_us,
+                                uint64_t submit_us, unsigned sdl_button, int32_t sdl_instance, int status) {
+  log_input(kernel_us, code, dispatch_us, submit_us, sdl_button, sdl_instance, 0, status);
 }
 
 static uint64_t to_monotonic(uint64_t earlier, uint64_t common_now, uint64_t local_now) {

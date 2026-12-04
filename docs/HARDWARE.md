@@ -40,6 +40,8 @@ For the Phase 4 software trace, a read-only input probe on the same firmware mat
 
 The December 4 live trace on the same firmware used the Preview 0.0.18 engine with **Input before render** enabled. All 50 scored taps matched decoded video markers without losing SDL input or loop-span records. Kernel event to Moonlight input submission measured 15.737 ms at p95. [Current Preview input baseline](BENCHMARKS.md#current-preview-engine-input-baseline)
 
+On the same firmware, the Preview 0.0.19 dedicated reader opened the real `ANBERNIC-keys` evdev device with the monotonic clock and stopped through its wake pipe. A USB-staged check injected simulated controller events into the input code and verified button and axis mapping, SDL duplicate suppression, Menu and mouse routing, and the overlay End Session action. These checks ran locally on the handheld. The live software trace is tracked separately. [Benchmark procedure](BUILD.md#software-latency-trace)
+
 On December 4, 2026, Moonlight Preview 0.0.13 ran on NextUI `NextUI-20261013-0` (`39a06de`), Linux 4.9.170. A USB-staged test compiled the patched Moonlight Embedded `33142e5` stream function with simulated SDL exit reasons and host replies. All eight cases passed, including explicit game and Desktop exits, a host rejection, an unintentional stop, and lid closure. The installed Pak listed four apps from the paired PC.
 
 ### Live Steam Big Picture exit

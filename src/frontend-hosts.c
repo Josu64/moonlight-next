@@ -89,21 +89,25 @@ static bool read_settings(char *fields, struct stream_settings *settings)
     const char *decoder = strsep(&fields, "\t");
     const char *input_before_render = strsep(&fields, "\t");
     const char *nv12_upload = strsep(&fields, "\t");
+    const char *dedicated_reader = strsep(&fields, "\t");
     unsigned int vsync_value, decoder_value;
     unsigned int input_before_render_value = 0;
     unsigned int nv12_value = 0;
+    unsigned int dedicated_reader_value = 0;
     if (!vsync || !decoder || fields ||
         !parse_bitrate(bitrate, &settings->bitrate_kbps) ||
         !parse_number(vsync, 0, 1, &vsync_value) ||
         !parse_number(decoder, 0, 1, &decoder_value) ||
         (input_before_render &&
          !parse_number(input_before_render, 0, 1, &input_before_render_value)) ||
-        (nv12_upload && !parse_number(nv12_upload, 0, 1, &nv12_value)))
+        (nv12_upload && !parse_number(nv12_upload, 0, 1, &nv12_value)) ||
+        (dedicated_reader && !parse_number(dedicated_reader, 0, 1, &dedicated_reader_value)))
         return false;
     settings->vsync = vsync_value != 0;
     settings->software_decoder = decoder_value != 0;
     settings->input_before_render = input_before_render_value != 0;
     settings->nv12_upload = nv12_value != 0;
+    settings->dedicated_reader = dedicated_reader_value != 0;
     return true;
 }
 
@@ -166,13 +170,16 @@ static int write_host_list(const char *path, const struct host_list *list)
             for (int i = 0; i < list->count && written; ++i) {
                 const struct moonlight_host *host = &list->entries[i];
                 const char *input = "";
-                if (host->settings.input_before_render || host->settings.nv12_upload)
+                const char *nv12 = "";
+                if (host->settings.nv12_upload || host->settings.dedicated_reader)
+                    nv12 = host->settings.nv12_upload ? "\t1" : "\t0";
+                if (host->settings.input_before_render || nv12[0])
                     input = host->settings.input_before_render ? "\t1" : "\t0";
-                written = fprintf(output, "%s\t%u\t%s\t%u\t%d\t%d%s%s\n",
+                written = fprintf(output, "%s\t%u\t%s\t%u\t%d\t%d%s%s%s\n",
                                   host->address, host->port, host->label,
                                   host->settings.bitrate_kbps, host->settings.vsync,
                                   host->settings.software_decoder,
-                                  input, host->settings.nv12_upload ? "\t1" : "") >= 0;
+                                  input, nv12, host->settings.dedicated_reader ? "\t1" : "") >= 0;
             }
             written = written && fflush(output) == 0 && fsync(fd) == 0;
             if (fclose(output) == 0 && written)

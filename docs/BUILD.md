@@ -171,6 +171,8 @@ Check for `Latency trace: evdev_clock=monotonic`, Cedar, and the expected `SDL V
 
 The same trace flag enables the SDL loop breakdown. Confirm that the startup line shows `sdl_watch=1 sdl_spans=1` and keep the log through the session's clean exit. The client buffers event-watch timestamps and the main thread's wait, texture upload, render copy, and present call intervals. It writes them at shutdown. The analyzer reports input delay before and after the SDL watch and how much of the physical press-to-dispatch interval overlapped each call. Keep this comparison at 150 seconds or less to stay within the bounded trace buffer.
 
+For the dedicated controller reader comparison, use the same camera-free fixture with `MOONLIGHT_INPUT_BEFORE_RENDER=1` in both passes and set `MOONLIGHT_DEDICATED_READER=1` for the dedicated pass. Confirm `Controller reader: dedicated (evdev)` in that log. Keep Cedar planar, VSync off, and the 120-second timing used by the current Preview baseline. Exclude the binding press and score 50 A-button taps. Use the direct difference between `kernel_us` and `input_us` in each successful `Latency input` record, then calculate the nearest-rank p95. The dedicated reader records the timestamp from the event it handled.
+
 #### Windows capture observer
 
 The Windows Codex chat built `controller-capture.exe` under `diagnostics\controller-capture\out` in the Windows project directory. Coordinate this observer with the handheld stream after the tester confirms readiness. Launch it in the Windows browser's user session. It can wait for the virtual display to appear. Use the Windows README for the build and the display and controller inventory commands.

@@ -14,6 +14,7 @@ upload=${MOONLIGHT_CEDAR_UPLOAD:-planar}
 vsync=${SDL_RENDER_VSYNC:-}
 trace=${MOONLIGHT_TEST_TRACE:-0}
 input_before_render=${MOONLIGHT_INPUT_BEFORE_RENDER:-0}
+dedicated_reader=${MOONLIGHT_DEDICATED_READER:-0}
 
 case "$action" in
     check) [ "$#" -eq 1 ] || exit 2 ;;
@@ -46,6 +47,10 @@ if [ "$action" = stream ]; then
     case "$input_before_render" in
         0|1) ;;
         *) printf 'Set MOONLIGHT_INPUT_BEFORE_RENDER to 0 or 1.\n' >&2; exit 2 ;;
+    esac
+    case "$dedicated_reader" in
+        0|1) ;;
+        *) printf 'Set MOONLIGHT_DEDICATED_READER to 0 or 1.\n' >&2; exit 2 ;;
     esac
     case "$vsync" in
         ''|0|1) ;;
@@ -174,7 +179,8 @@ timeout 90 ./bin/moonlight pair -pin '$3' -keydir '$keys' '$host'"
         app=$(shell_quote "$3")
         device_shell "$setup
 MOONLIGHT_TEST_SECONDS=$seconds MOONLIGHT_CEDAR_UPLOAD=$upload MOONLIGHT_TEST_TRACE=$trace \
-MOONLIGHT_INPUT_BEFORE_RENDER=$input_before_render timeout -k 5 $((seconds + 25)) ./bin/moonlight stream -verbose -platform sdl -codec h264 \
+MOONLIGHT_INPUT_BEFORE_RENDER=$input_before_render MOONLIGHT_DEDICATED_READER=$dedicated_reader \
+    timeout -k 5 $((seconds + 25)) ./bin/moonlight stream -verbose -platform sdl -codec h264 \
     -width 720 -height 480 -fps 60 -bitrate 8000 -nosops -quitappafter \
     -mapping '$stage/share/moonlight/gamecontrollerdb.txt' -keydir '$keys' -app $app '$host'"
         ;;

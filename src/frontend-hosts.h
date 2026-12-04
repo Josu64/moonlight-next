@@ -15,6 +15,7 @@ struct stream_settings {
     bool software_decoder;
     bool input_before_render;
     bool nv12_upload;
+    bool dedicated_reader;
 };
 
 struct moonlight_host {
