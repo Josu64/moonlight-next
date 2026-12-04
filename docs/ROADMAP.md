@@ -75,7 +75,7 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Force a live Desktop engine exit and verify frontend recovery and reconnection. ION, PCM, and framebuffer recovered immediately. [Live crash results](BENCHMARKS.md#live-desktop-engine-crash)
 - [x] Verify codec gain, mixer, and playback resource restoration before reconnecting after a forced exit in 0.0.12. [Live crash results](BENCHMARKS.md#live-desktop-engine-crash)
 - [x] Validate picture, sound, controller input, and clean shutdown from the FFmpeg install archive. [Live archive results](BENCHMARKS.md#install-archive-streaming)
-- [ ] Verify that the 0.0.13 quit chord ends a live non-Desktop session and that the paired host returns to idle.
+- [x] Verify that the 0.0.13 quit chord ends a live Steam Big Picture session, the paired host returns to idle, and audio returns to the PC speakers. [Live quit-chord results](HARDWARE.md#live-steam-big-picture-exit)
 - [x] Prepare and verify the matching source and notices for a potential public release. [Package provenance](RESEARCH.md#phase-6-package-provenance)
 
 ## Open questions in priority order
