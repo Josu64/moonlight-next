@@ -274,7 +274,7 @@ index 95d7c29..b159110 100644
  void sdlinput_rumble_triggers(unsigned short controller_id, unsigned short left_trigger, unsigned short right_trigger);
  void sdlinput_set_motion_event_state(unsigned short controller_id, unsigned char motion_type, unsigned short report_rate_hz);
 diff --git a/src/sdl.c b/src/sdl.c
-index 14c396d..9a815bc 100644
+index 14c396d..d47f729 100644
 --- a/src/sdl.c
 +++ b/src/sdl.c
 @@ -23,6 +23,7 @@
@@ -317,20 +317,27 @@ index 14c396d..9a815bc 100644
  
    while (!done) {
      Uint64 now = SDL_GetTicks64();
-@@ -301,14 +313,20 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
+@@ -301,14 +313,26 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
      Uint64 wake_at = deadline && deadline < next_report ? deadline : next_report;
      if (lid_fd >= 0 && next_lid_check < wake_at)
        wake_at = next_lid_check;
 +    Uint64 mouse_tick = sdlinput_update_mouse(now);
 +    if (mouse_tick && mouse_tick < wake_at)
 +      wake_at = mouse_tick;
++    Uint64 status_tick = stream_overlay_status_tick(now);
++    if (status_tick && status_tick < wake_at)
++      wake_at = status_tick;
      uint64_t wait_begin = trace_active ? latency_trace_now() : 0;
      int event_ready = SDL_WaitEventTimeout(&event, (int)(wake_at - now));
      if (trace_active)
        latency_trace_loop(LATENCY_EVENT_WAIT, wait_begin, latency_trace_now());
-     if (event_ready != 1)
+-    if (event_ready != 1)
++    if (event_ready != 1) {
++      if (stream_overlay_needs_redraw())
++        redraw_overlay(last_texture);
        continue;
 -    if (!handle_sdl_event(&event))
++    }
 +    if (!handle_sdl_event(&event)) {
 +      if (!done && stream_overlay_needs_redraw())
 +        redraw_overlay(last_texture);
@@ -339,7 +346,7 @@ index 14c396d..9a815bc 100644
  
      if (input_before_render) {
        // Keep the pending frame in its slot so the decoder can replace it while input is dispatched.
-@@ -343,7 +361,10 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
+@@ -343,7 +367,10 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
        uint64_t trace_upload = trace_active ? latency_trace_now() : 0;
        if (uploaded == 0 && SDL_RenderCopy(renderer, texture, NULL, NULL) == 0) {
          uint64_t trace_present_begin = trace_active ? latency_trace_now() : 0;
@@ -350,7 +357,7 @@ index 14c396d..9a815bc 100644
          Uint64 present_end = SDL_GetPerformanceCounter();
          uint64_t trace_present_end = trace_active ? latency_trace_now() : 0;
          if (trace_active) {
-@@ -366,8 +387,11 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
+@@ -366,8 +393,11 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
          fprintf(stderr, "SDL frame upload/present: %s\n", SDL_GetError());
        }
        av_frame_free(&frame);
@@ -362,7 +369,7 @@ index 14c396d..9a815bc 100644
    if (lid_fd >= 0)
      close(lid_fd);
    Uint64 end_ms = SDL_GetTicks64();
-@@ -391,6 +415,7 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
+@@ -391,6 +421,7 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
  }
  
  void sdl_destroy(void) {

@@ -24,10 +24,10 @@ The version 0.0.11 settings check saved and reloaded **Input before render** and
 
 ## In-stream menu
 
-In Moonlight Preview 0.0.14, tap **M** to open the menu. Video and audio continue while the menu is open. Use the D-pad to move, **A** to select, and **B** to go back. **Continue** returns to the stream, and **End Session** asks for confirmation before ending the session on the PC.
+Tap **M** to open the menu over live video and audio. The menu shows the streamed app title, the handheld battery percentage, and the clock in the NextUI time format. Use the D-pad to move, **A** to select, and **B** to go back. **Continue** returns to the stream. Selecting **End Session** starts closing the session on the PC immediately.
 
 - **M + Start** sends the controller's Guide button to the PC. Hold **M** first.
-- **M + R3** toggles **Mouse Mode**. Starting in 0.0.15, the right stick moves the PC pointer. **R1** clicks left and **R2** clicks right.
+- **Mouse Mode** shows its current state on the right. Use **Left** or **Right** to change it while the menu is open. **M + R3** toggles it from the stream. The right stick moves the PC pointer. **R1** clicks left and **R2** clicks right.
 - **Keyboard** sends text to the focused field on the PC. It also offers **Shift**, **Space**, **Backspace**, **Enter**, and **Esc**. Enter and Esc send the key and close the overlay.
 
 ## End session

@@ -48,6 +48,8 @@ An on-device test of 0.0.15 with simulated input verified that the right stick g
 
 In the live 0.0.15 Desktop check on December 4, 2026, the tester confirmed right-stick pointer movement, **R1** left-click, and **R2** right-click on Windows. The handheld used the same firmware and stream settings as the 0.0.14 run. The engine log recorded 2,751 presented frames in 98.45 seconds with zero drops or render errors. The engine exited with status 0, and paired HTTPS GameStream status confirmed the host returned to idle. Filtered evidence is in `build/phase6/stream-overlay/right-stick-live.log` and `right-stick-live-after.log` in the same directory.
 
+On the same firmware, SDL 2.28.5 reported an unknown battery percentage while the AXP2202 capacity read 100%. The 0.0.16 overlay falls back to that H700 reading. A USB-staged test used the patched Moonlight Embedded `33142e5` overlay with the installed NextUI font and an SDL software renderer at 720 × 480. It displayed the clock and 100% battery and verified that Left and Right change Mouse Mode in the menu and that one confirm press on **End Session** returns the stream quit action. The test render and log are under `build/phase6/stream-overlay/`.
+
 ## NextUI paths
 
 - ADB sees `/mnt/SDCARD` as a symlink to `/mnt/sdcard`, mounted from this unit's firmware data partition. The existing tools directory is `/mnt/SDCARD/Tools/h700`. The intended install path is `/mnt/SDCARD/Tools/h700/Moonlight.pak`.

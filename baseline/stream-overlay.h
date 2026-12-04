@@ -13,6 +13,7 @@ void stream_overlay_toggle(void);
 void stream_overlay_toggle_mouse(void);
 bool stream_overlay_navigate(SDL_GameControllerButton button);
 bool stream_overlay_needs_redraw(void);
+Uint64 stream_overlay_status_tick(Uint64 now);
 void stream_overlay_draw(void);
 
 #endif

@@ -6,9 +6,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
-enum overlay_view { OVERLAY_HIDDEN, OVERLAY_MENU, OVERLAY_KEYBOARD, OVERLAY_END };
+enum overlay_view { OVERLAY_HIDDEN, OVERLAY_MENU, OVERLAY_KEYBOARD };
+enum menu_item { MENU_CONTINUE, MENU_MOUSE, MENU_KEYBOARD, MENU_END, MENU_COUNT };
+enum prompt_item { PROMPT_BACK, PROMPT_OKAY, PROMPT_CHANGE, PROMPT_COUNT };
 enum { KEY_COLS = 10, KEY_ROWS = 5 };
+
+static const char *const menu_items[MENU_COUNT] = {
+    "Continue", "Mouse Mode", "Keyboard", "End Session",
+};
 
 static const char *const keys[KEY_ROWS][KEY_COLS] = {
     { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0" },
@@ -28,11 +35,15 @@ struct label {
 static struct {
     SDL_Renderer *renderer;
     TTF_Font *font, *small_font;
-    SDL_Color text, highlight, highlighted_text, background;
-    struct label title, footer, items[KEY_ROWS * KEY_COLS];
+    SDL_Color text, highlight, highlighted_text, background, accent;
+    struct label title, clock, battery, mouse_value, items[KEY_ROWS * KEY_COLS];
+    struct { struct label key, caption; } prompts[PROMPT_COUNT];
+    Uint64 next_clock_ms, next_battery_ms;
+    char clock_text[24];
+    const char *last_title;
     enum overlay_view view;
-    int selection, column, row;
-    bool mouse, shift, dirty, ttf_started;
+    int selection, column, row, battery_percent, title_max_width;
+    bool mouse, shift, dirty, ttf_started, clock_24h;
 } overlay;
 
 static SDL_Color rgb(unsigned value)
@@ -45,10 +56,10 @@ void stream_overlay_init(SDL_Renderer *renderer)
     const char *font = getenv("MOONLIGHT_OVERLAY_FONT");
     const char *theme = getenv("MOONLIGHT_OVERLAY_COLORS");
     const char *size = getenv("MOONLIGHT_OVERLAY_FONT_SIZE");
-    unsigned text, highlight, selected, background;
+    unsigned text, highlight, selected, background, accent;
     int font_size = size ? atoi(size) : 0;
     if (!font || !theme || font_size < 8 || font_size > 72 ||
-        sscanf(theme, "%6x %6x %6x %6x", &text, &highlight, &selected, &background) != 4)
+        sscanf(theme, "%6x %6x %6x %6x %6x", &text, &highlight, &selected, &background, &accent) != 5)
         return;
     if (TTF_Init() != 0) {
         fprintf(stderr, "Stream menu font initialization failed: %s\n", TTF_GetError());
@@ -67,13 +78,22 @@ void stream_overlay_init(SDL_Renderer *renderer)
     overlay.highlight = rgb(highlight);
     overlay.highlighted_text = rgb(selected);
     overlay.background = rgb(background);
-    overlay.background.a = 155;
+    overlay.accent = rgb(accent);
+    overlay.battery_percent = -1;
+    const char *clock_24h = getenv("MOONLIGHT_OVERLAY_CLOCK_24H");
+    overlay.clock_24h = !clock_24h || strcmp(clock_24h, "0") != 0;
 }
 
 void stream_overlay_destroy(void)
 {
     SDL_DestroyTexture(overlay.title.texture);
-    SDL_DestroyTexture(overlay.footer.texture);
+    SDL_DestroyTexture(overlay.clock.texture);
+    SDL_DestroyTexture(overlay.battery.texture);
+    SDL_DestroyTexture(overlay.mouse_value.texture);
+    for (int i = 0; i < PROMPT_COUNT; ++i) {
+        SDL_DestroyTexture(overlay.prompts[i].key.texture);
+        SDL_DestroyTexture(overlay.prompts[i].caption.texture);
+    }
     for (int i = 0; i < SDL_arraysize(overlay.items); ++i)
         SDL_DestroyTexture(overlay.items[i].texture);
     if (overlay.font)
@@ -90,10 +110,56 @@ bool stream_overlay_visible(void) { return overlay.view != OVERLAY_HIDDEN; }
 bool stream_overlay_mouse_mode(void) { return overlay.mouse; }
 bool stream_overlay_needs_redraw(void) { return overlay.dirty; }
 
+static int battery_percent(void)
+{
+    int percent = -1;
+    SDL_GetPowerInfo(NULL, &percent);
+    if (percent >= 0 && percent <= 100)
+        return percent;
+
+    // NextUI exposes the H700's AXP2202 capacity even when SDL reports no percentage.
+    FILE *capacity = fopen("/sys/class/power_supply/axp2202-battery/capacity", "r");
+    if (!capacity)
+        return -1;
+    if (fscanf(capacity, "%d", &percent) != 1)
+        percent = -1;
+    fclose(capacity);
+    return percent >= 0 && percent <= 100 ? percent : -1;
+}
+
+Uint64 stream_overlay_status_tick(Uint64 now)
+{
+    if (!stream_overlay_visible())
+        return 0;
+    if (now >= overlay.next_clock_ms) {
+        char clock[sizeof(overlay.clock_text)] = "";
+        time_t current = time(NULL);
+        struct tm local;
+        if (localtime_r(&current, &local))
+            strftime(clock, sizeof(clock), overlay.clock_24h ? "%H:%M" : "%I:%M %p", &local);
+        const char *formatted = !overlay.clock_24h && clock[0] == '0' ? clock + 1 : clock;
+        if (strcmp(overlay.clock_text, formatted) != 0) {
+            strcpy(overlay.clock_text, formatted);
+            overlay.dirty = true;
+        }
+        overlay.next_clock_ms = now + 1000;
+    }
+    if (now >= overlay.next_battery_ms) {
+        int percent = battery_percent();
+        if (percent != overlay.battery_percent) {
+            overlay.battery_percent = percent;
+            overlay.dirty = true;
+        }
+        overlay.next_battery_ms = now + 10000;
+    }
+    return overlay.next_clock_ms;
+}
+
 void stream_overlay_toggle(void)
 {
     overlay.view = stream_overlay_visible() ? OVERLAY_HIDDEN : OVERLAY_MENU;
-    overlay.selection = 0;
+    overlay.selection = MENU_CONTINUE;
+    overlay.next_clock_ms = 0;
     overlay.dirty = true;
 }
 
@@ -159,47 +225,39 @@ static void navigate_keyboard(SDL_GameControllerButton button)
     overlay.dirty = true;
 }
 
-// Returns true only when the end-session confirmation is accepted.
+// Returns true when the selected action ends the session.
 bool stream_overlay_navigate(SDL_GameControllerButton button)
 {
     if (overlay.view == OVERLAY_KEYBOARD) {
         navigate_keyboard(button);
         return false;
     }
-    int count = overlay.view == OVERLAY_END ? 2 : 4;
     switch (button) {
     case SDL_CONTROLLER_BUTTON_DPAD_UP:
-        overlay.selection = (overlay.selection + count - 1) % count;
+        overlay.selection = (overlay.selection + MENU_COUNT - 1) % MENU_COUNT;
         break;
     case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
-        overlay.selection = (overlay.selection + 1) % count;
+        overlay.selection = (overlay.selection + 1) % MENU_COUNT;
+        break;
+    case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+        if (overlay.selection == MENU_MOUSE)
+            stream_overlay_toggle_mouse();
         break;
     case SDL_CONTROLLER_BUTTON_B:
-        if (overlay.view == OVERLAY_END) {
-            overlay.view = OVERLAY_MENU;
-            overlay.selection = 3;
-        } else {
-            overlay.view = OVERLAY_HIDDEN;
-        }
+        overlay.view = OVERLAY_HIDDEN;
         break;
     case SDL_CONTROLLER_BUTTON_A:
-        if (overlay.view == OVERLAY_END) {
-            if (overlay.selection == 1)
-                return true;
-            overlay.view = OVERLAY_MENU;
-            overlay.selection = 3;
-        } else {
-            switch (overlay.selection) {
-            case 0: overlay.view = OVERLAY_HIDDEN; break;
-            case 1: stream_overlay_toggle_mouse(); overlay.view = OVERLAY_HIDDEN; break;
-            case 2:
-                overlay.view = OVERLAY_KEYBOARD;
-                overlay.row = 1;
-                overlay.column = 0;
-                overlay.shift = false;
-                break;
-            case 3: overlay.view = OVERLAY_END; overlay.selection = 0; break;
-            }
+        switch (overlay.selection) {
+        case MENU_CONTINUE: overlay.view = OVERLAY_HIDDEN; break;
+        case MENU_MOUSE: stream_overlay_toggle_mouse(); overlay.view = OVERLAY_HIDDEN; break;
+        case MENU_KEYBOARD:
+            overlay.view = OVERLAY_KEYBOARD;
+            overlay.row = 1;
+            overlay.column = 0;
+            overlay.shift = false;
+            break;
+        case MENU_END: return true;
         }
         break;
     default:
@@ -214,20 +272,19 @@ static void draw_color(SDL_Color color)
     SDL_SetRenderDrawColor(overlay.renderer, color.r, color.g, color.b, color.a);
 }
 
-static void draw_pill(SDL_Rect rect)
+static void draw_pill(SDL_Rect rect, SDL_Color color)
 {
-    int radius = rect.h / 2;
-    draw_color(overlay.highlight);
-    SDL_Rect center = { rect.x + radius, rect.y, rect.w - radius * 2, rect.h };
-    SDL_RenderFillRect(overlay.renderer, &center);
+    if (rect.w <= 0 || rect.h <= 0)
+        return;
+    int radius = SDL_min(rect.w, rect.h) / 2;
+    SDL_Rect rows[rect.h];
     for (int y = 0; y < rect.h; ++y) {
-        float dy = y + 0.5f - radius;
-        int edge = (int)sqrtf(radius * radius - dy * dy);
-        int left = rect.x + radius;
-        int right = rect.x + rect.w - radius - 1;
-        SDL_RenderDrawLine(overlay.renderer, left - edge, rect.y + y, left, rect.y + y);
-        SDL_RenderDrawLine(overlay.renderer, right, rect.y + y, right + edge, rect.y + y);
+        float dy = SDL_max(0.0f, radius - SDL_min(y, rect.h - 1 - y) - 0.5f);
+        int inset = radius - (int)sqrtf(radius * radius - dy * dy);
+        rows[y] = (SDL_Rect){ rect.x + inset, rect.y + y, rect.w - inset * 2, 1 };
     }
+    draw_color(color);
+    SDL_RenderFillRects(overlay.renderer, rows, rect.h);
 }
 
 static int prepare_label(struct label *label, TTF_Font *font, const char *text, SDL_Color color)
@@ -259,7 +316,7 @@ static int prepare_label(struct label *label, TTF_Font *font, const char *text, 
 
 static void draw_label(const struct label *label, SDL_Rect area, bool centered)
 {
-    if (!label->texture)
+    if (!label->texture || area.w <= 0)
         return;
     int width = SDL_min(label->w, area.w);
     SDL_Rect source = { 0, 0, width, label->h };
@@ -270,22 +327,31 @@ static void draw_label(const struct label *label, SDL_Rect area, bool centered)
 
 static void draw_menu(int width, int height, int pad)
 {
-    const char *items[] = { "Continue", overlay.mouse ? "Mouse Mode: On" : "Mouse Mode: Off",
-                            "Keyboard", "End Session" };
-    const char *confirm[] = { "Cancel", "End Session" };
-    bool ending = overlay.view == OVERLAY_END;
     int row_height = height / 10;
-    for (int i = 0; i < (ending ? 2 : 4); ++i) {
+    int row_step = height / 8;
+    for (int i = 0; i < MENU_COUNT; ++i) {
         struct label *label = &overlay.items[i];
         bool selected = i == overlay.selection;
         SDL_Color color = selected ? overlay.highlighted_text : overlay.text;
-        int label_width = prepare_label(label, overlay.font, ending ? confirm[i] : items[i], color);
-        SDL_Rect row = { pad, pad + row_height * (i + 1), width - 2 * pad, row_height };
-        if (selected) {
-            SDL_Rect pill = { row.x, row.y + 2, SDL_min(row.w, label_width + pad), row.h - 4 };
-            draw_pill(pill);
+        int label_width = prepare_label(label, overlay.font, menu_items[i], color);
+        SDL_Rect row = { pad, pad + row_step * (i + 1) + pad / 2, width - 2 * pad, row_height };
+        int right_pad = pad / 2;
+        if (i == MENU_MOUSE) {
+            if (selected)
+                draw_pill(row, overlay.background);
+            const char *value = overlay.mouse ? (selected ? "< On >" : "On") :
+                                                (selected ? "< Off >" : "Off");
+            struct label *value_label = &overlay.mouse_value;
+            int value_w = prepare_label(value_label, overlay.small_font, value, overlay.text);
+            draw_label(value_label, (SDL_Rect){ row.x + row.w - right_pad - value_w,
+                row.y, value_w, row.h }, false);
+            row.w -= value_w + pad;
         }
-        row.x += pad / 2;
+        if (selected) {
+            SDL_Rect pill = { row.x, row.y, SDL_min(row.w, label_width + pad), row.h };
+            draw_pill(pill, overlay.highlight);
+        }
+        row.x += right_pad;
         row.w -= pad;
         draw_label(label, row, false);
     }
@@ -305,7 +371,7 @@ static void draw_keyboard(int width, int height, int pad)
             bool selected = x == overlay.column && y == overlay.row;
             SDL_Rect key = { pad + x * step + 3, top + y * row_height + 2, step - 6, row_height - 4 };
             if (selected)
-                draw_pill(key);
+                draw_pill(key, overlay.highlight);
             prepare_label(label, y == KEY_ROWS - 1 ? overlay.small_font : overlay.font,
                           text, selected ? overlay.highlighted_text : overlay.text);
             draw_label(label, key, true);
@@ -313,11 +379,105 @@ static void draw_keyboard(int width, int height, int pad)
     }
 }
 
+static int draw_status(int right, int y, int height, int inset)
+{
+    int clock_w = 0, battery_w = 0;
+    int battery_percent = overlay.battery_percent;
+    const int icon_w = height / 2;
+    const int icon_gap = inset / 2;
+    if (overlay.clock_text[0])
+        clock_w = prepare_label(&overlay.clock, overlay.small_font, overlay.clock_text, overlay.text);
+    if (battery_percent >= 0 && battery_percent <= 100) {
+        char percent[8];
+        snprintf(percent, sizeof(percent), "%d%%", battery_percent);
+        battery_w = prepare_label(&overlay.battery, overlay.small_font, percent, overlay.text)
+                    + icon_w + icon_gap;
+    }
+    if (!clock_w && !battery_w)
+        return 0;
+
+    int width = 2 * inset + clock_w + battery_w + (clock_w && battery_w ? inset : 0);
+    int x = right - width + inset;
+    draw_pill((SDL_Rect){ right - width, y, width, height }, overlay.background);
+    if (battery_w) {
+        int icon_h = height / 4;
+        SDL_Rect shell = { x, y + (height - icon_h) / 2, icon_w - 3, icon_h };
+        SDL_Rect cap = { x + shell.w, shell.y + icon_h / 4, 3, icon_h / 2 };
+        SDL_Rect fill = { x + 2, shell.y + 2, (shell.w - 4) * battery_percent / 100, icon_h - 4 };
+        draw_color(overlay.text);
+        SDL_RenderDrawRect(overlay.renderer, &shell);
+        SDL_RenderFillRect(overlay.renderer, &cap);
+        if (fill.w > 0)
+            SDL_RenderFillRect(overlay.renderer, &fill);
+        draw_label(&overlay.battery, (SDL_Rect){ x + icon_w + icon_gap, y,
+            battery_w - icon_w - icon_gap, height }, false);
+        x += battery_w + inset;
+    }
+    if (clock_w)
+        draw_label(&overlay.clock, (SDL_Rect){ x, y, clock_w, height }, false);
+    return width;
+}
+
+static void draw_title(const char *title, int x, int y, int height, int width, int inset)
+{
+    int max_text = width - 2 * inset;
+    if (max_text <= 0)
+        return;
+    if (overlay.last_title != title || overlay.title_max_width != max_text) {
+        char fitted[sizeof(overlay.title.text)];
+        size_t length = SDL_min(strlen(title), sizeof(fitted) - 4);
+        while (true) {
+            while (length && ((unsigned char)title[length] & 0xc0) == 0x80)
+                --length;
+            snprintf(fitted, sizeof(fitted), "%.*s%s", (int)length, title, title[length] ? "..." : "");
+            int measured = 0;
+            if (TTF_SizeUTF8(overlay.font, fitted, &measured, NULL) != 0 ||
+                measured <= max_text || length == 0)
+                break;
+            --length;
+        }
+        prepare_label(&overlay.title, overlay.font, fitted, overlay.text);
+        overlay.last_title = title;
+        overlay.title_max_width = max_text;
+    }
+
+    int title_w = SDL_min(overlay.title.w, max_text) + 2 * inset;
+    const int border = 2;
+    draw_pill((SDL_Rect){ x, y, title_w, height }, overlay.accent);
+    draw_pill((SDL_Rect){ x + border, y + border, title_w - 2 * border,
+        height - 2 * border }, overlay.background);
+    draw_label(&overlay.title, (SDL_Rect){ x + inset, y, title_w - 2 * inset, height }, false);
+}
+
+static int draw_prompt(enum prompt_item prompt, int anchor, int y, int height, bool right)
+{
+    static const char *const glyphs[PROMPT_COUNT] = { "B", "A", "< >" };
+    static const char *const captions[PROMPT_COUNT] = { "BACK", "OKAY", "CHANGE" };
+    struct label *key = &overlay.prompts[prompt].key;
+    struct label *caption = &overlay.prompts[prompt].caption;
+    int glyph_w = prepare_label(key, overlay.small_font, glyphs[prompt], overlay.highlighted_text);
+    int text_w = prepare_label(caption, overlay.small_font, captions[prompt], overlay.text);
+    int gap = height / 7;
+    int badge_h = height - 2 * gap;
+    int badge_w = SDL_max(badge_h, glyph_w + gap);
+    int width = badge_w + text_w + 4 * gap;
+    int x = right ? anchor - width : anchor;
+    draw_pill((SDL_Rect){ x, y, width, height }, overlay.background);
+    SDL_Rect badge = { x + gap, y + gap, badge_w, badge_h };
+    draw_pill(badge, overlay.highlight);
+    draw_label(key, badge, true);
+    draw_label(caption, (SDL_Rect){ x + badge_w + 2 * gap, y, text_w, height }, false);
+    return width;
+}
+
 void stream_overlay_draw(void)
 {
-    overlay.dirty = false;
-    if (!stream_overlay_visible())
+    if (!stream_overlay_visible()) {
+        overlay.dirty = false;
         return;
+    }
+    stream_overlay_status_tick(SDL_GetTicks64());
+    overlay.dirty = false;
     SDL_Renderer *renderer = overlay.renderer;
     int width, height;
     if (SDL_GetRendererOutputSize(renderer, &width, &height) != 0)
@@ -328,23 +488,29 @@ void stream_overlay_draw(void)
                            &previous_color.b, &previous_color.a);
     SDL_GetRenderDrawBlendMode(renderer, &previous_blend);
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-    draw_color(overlay.background);
+    SDL_Color shade = overlay.background;
+    shade.a = 155;
+    draw_color(shade);
     SDL_RenderFillRect(renderer, NULL);
 
-    const char *title = overlay.view == OVERLAY_KEYBOARD ? "Keyboard" :
-                        overlay.view == OVERLAY_END ? "End the session on the PC?" :
-                        getenv("MOONLIGHT_OVERLAY_APP");
+    const char *title = overlay.view == OVERLAY_KEYBOARD ? "Keyboard" : getenv("MOONLIGHT_OVERLAY_APP");
     int pad = height / 20;
-    int row_height = height / 10;
-    prepare_label(&overlay.title, overlay.font, title && *title ? title : "Moonlight", overlay.text);
-    draw_label(&overlay.title, (SDL_Rect){ pad, pad, width - 2 * pad, row_height }, false);
-    prepare_label(&overlay.footer, overlay.small_font, "B Back     A OK", overlay.text);
-    draw_label(&overlay.footer, (SDL_Rect){ width - pad - overlay.footer.w,
-        height - pad - row_height, overlay.footer.w, row_height }, false);
+    int header_h = height / 10;
+    int status_w = draw_status(width - pad, pad, header_h, pad / 2);
+    int title_w = width - 2 * pad - status_w - (status_w ? pad / 2 : 0);
+    draw_title(title && *title ? title : "Moonlight", pad, pad, header_h, title_w, pad / 2);
+
     if (overlay.view == OVERLAY_KEYBOARD)
         draw_keyboard(width, height, pad);
     else
         draw_menu(width, height, pad);
+
+    int footer_h = height / 11;
+    int footer_y = height - pad - footer_h;
+    int okay_w = draw_prompt(PROMPT_OKAY, width - pad, footer_y, footer_h, true);
+    draw_prompt(PROMPT_BACK, width - pad - okay_w - pad / 3, footer_y, footer_h, true);
+    if (overlay.view == OVERLAY_MENU && overlay.selection == MENU_MOUSE)
+        draw_prompt(PROMPT_CHANGE, pad, footer_y, footer_h, false);
 
     draw_color(previous_color);
     SDL_SetRenderDrawBlendMode(renderer, previous_blend);
