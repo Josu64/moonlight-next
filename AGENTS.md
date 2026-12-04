@@ -9,6 +9,11 @@ Read [DevelopmentPlan.md](DevelopmentPlan.md), [docs/HARDWARE.md](docs/HARDWARE.
 - Preserve upstream licenses and attribution. Confirm the license and provenance of every dependency before incorporating it.
 - Update the hardware notes, research, and roadmap as experiments establish new evidence. Record the device build, software revisions, and measurement method with each benchmark.
 
+## Local commits
+
+- Make a local commit when a requested change is complete, unless the maintainer asks otherwise. On longer tasks, commit completed changes separately when each can be reviewed on its own.
+- Review the diff, run the relevant checks available to you, and report any checks that remain pending. Stage only changes belonging to the task. Use a commit message that describes the change.
+
 ## Hands-on testing
 
 - For any test that needs an operator at the handheld, Windows PC, or phone, prepare the build, scripts, fixtures, and logs first. End the turn with a short checklist of what to have ready before resuming.
