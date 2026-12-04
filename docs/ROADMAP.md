@@ -77,7 +77,8 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Validate picture, sound, controller input, and clean shutdown from the FFmpeg install archive. [Live archive results](BENCHMARKS.md#install-archive-streaming)
 - [x] Verify that the 0.0.13 quit chord ends a live Steam Big Picture session, the paired host returns to idle, and audio returns to the PC speakers. [Live quit-chord results](HARDWARE.md#live-steam-big-picture-exit)
 - [x] Verify the 0.0.14 overlay during a live stream with continuous video and audio, mouse clicks, keyboard input, and the host returning to idle after **End Session**. [Live overlay results](HARDWARE.md#live-stream-overlay)
-- [ ] Verify right-stick pointer movement, the new click bindings, and the **M + Start** Guide shortcut on Windows.
+- [x] Verify right-stick pointer movement and the R1 and R2 click bindings on Windows in 0.0.15. [Live overlay results](HARDWARE.md#live-stream-overlay)
+- [ ] Verify the **M + Start** Guide shortcut on Windows.
 - [x] Prepare and verify the matching source and notices for a potential public release. [Package provenance](RESEARCH.md#phase-6-package-provenance)
 
 ## Open questions in priority order
