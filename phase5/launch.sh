@@ -7,12 +7,12 @@ pak_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 cd "$pak_dir"
 
 if [ "${PLATFORM:-}" != h700 ]; then
-    echo 'Moonlight Preview requires NextUI h700.' >&2
+    echo 'Moonlight Next requires NextUI h700.' >&2
     exit 1
 fi
 if [ "$#" -eq 0 ]; then
     : "${LOGS_PATH:?NextUI did not provide LOGS_PATH}"
-    exec >"$LOGS_PATH/moonlight-preview.txt" 2>&1
+    exec >"$LOGS_PATH/moonlight-next.txt" 2>&1
 fi
 
 userdata="$USERDATA_PATH/Moonlight"

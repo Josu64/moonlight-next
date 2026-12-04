@@ -60,7 +60,7 @@ Add the enum entry and its definition in the frontend host module. Give the defi
 
 ## Dedicated H700 controller reader
 
-The Preview frontend resolves the dedicated reader from the PC override, global default, or factory default of off. It passes the result to the engine as `MOONLIGHT_DEDICATED_READER`. The development stream helper accepts the same environment variable for tests. [Profile persistence](../src/frontend-hosts.c) · [Preview engine launcher](../phase5/engine.sh) · [Development stream helper](../scripts/baseline-device.sh)
+The Moonlight Next frontend resolves the dedicated reader from the PC override, global default, or factory default of off. It passes the result to the engine as `MOONLIGHT_DEDICATED_READER`. The development stream helper accepts the same environment variable for tests. [Profile persistence](../src/frontend-hosts.c) · [Engine launcher](../phase5/engine.sh) · [Development stream helper](../scripts/baseline-device.sh)
 
 The reader checks the installed SDL mapping and matches the built-in `ANBERNIC-keys` evdev device by name, IDs, and supported controls. It opens the matching device read-only and polls it on a worker thread. The mapping translates raw H700 controls to the same SDL button and axis values used by NextUI. The physical **A** arrives as `BTN_SOUTH` (304) and translates to SDL **B**. Trigger keys are converted to trigger axes. Treat the mapping table as part of the supported device layout when porting to other hardware. [Reader source](../baseline/controller-reader.c) · [Verified input hardware](HARDWARE.md) · [Pinned NextUI H700 input codes](https://github.com/LoveRetro/NextUI/blob/39a06deadfdd2bd08209208ff40752c8e51a449d/workspace/h700/platform/platform.h#L59-L106)
 

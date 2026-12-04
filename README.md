@@ -1,14 +1,14 @@
-# Moonlight for NextUI
+# Moonlight Next
 
 A native Moonlight-compatible game-streaming Pak for the Anbernic RG34XX-SP. The initial stream target is 720 × 480 at 60 FPS with H.264 and a Vibepollo-managed virtual display.
 
-The RG34XX-SP development client streams at 720 × 480 using Cedar H.264 decode with FFmpeg fallback. The native frontend preview can discover PCs, pair over the network, and open the app lists of saved hosts.
+Moonlight Next streams at 720 × 480 using Cedar H.264 decode when the local runtime is available, with FFmpeg fallback. The native frontend discovers PCs, pairs over the network, and opens the app lists of saved hosts.
 
-## Run the frontend preview
+## Run Moonlight Next
 
-On the handheld, open **Tools → Moonlight Preview**. Choose a saved PC or use **Add PC** to find one and pair it. Highlight a PC and press **X** for its streaming settings. During a stream, tap **M** to open the menu over live video. Choose **End Session** to end the session on the PC and return to the app list. Use **B** to go back or leave the Pak.
+On the handheld, open **Tools → Moonlight Next**. Choose a saved PC or use **Add PC** to find one and pair it. Highlight a PC and press **X** for its streaming settings. During a stream, tap **M** to open the menu over live video. Choose **End Session** to end the session on the PC and return to the app list. Use **B** to go back or leave the Pak.
 
-Development build, install, and preview commands are in the [frontend build notes](docs/BUILD.md#native-frontend-preview). For a clean installation using FFmpeg, use the [local install archive instructions](docs/BUILD.md#local-install-archive).
+Version 0.1.0 is a private release installed over USB ADB. The [build notes](docs/BUILD.md#moonlight-next-frontend) cover fresh installs, upgrades from Moonlight Preview, and the macOS UI preview.
 
 ## Run the device probe
 

@@ -6,7 +6,9 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 . "$root/scripts/adb-target.sh"
 
 tools=/mnt/SDCARD/Tools/h700
-pak="$tools/Moonlight Preview.pak"
+pak_name='Moonlight Next.pak'
+pak="$tools/$pak_name"
+preview_pak="$tools/Moonlight Preview.pak"
 system=/mnt/SDCARD/.system/h700
 userdata=/mnt/SDCARD/.userdata/h700
 action=${1:-}
@@ -36,7 +38,7 @@ USERDATA_PATH='$userdata' '$pak/launch.sh' --$action"
             exit
             ;;
         logs)
-            device_shell "cat '$userdata/logs/moonlight-preview.txt'"
+            device_shell "cat '$userdata/logs/moonlight-next.txt'"
             exit
             ;;
     esac
@@ -47,12 +49,12 @@ frontend="$root/build/phase5"
 vendor="$root/build/phase3/vendor"
 test -x "$runtime/bin/moonlight"
 test -x "$frontend/moonlight-frontend"
-if [ "$action" = install ] && device_shell "test -e '$pak'" >/dev/null; then
-    echo 'Moonlight Preview is already installed.' >&2
+if [ "$action" = install ] && device_shell "test -e '$pak' || test -e '$preview_pak'" >/dev/null; then
+    echo 'Moonlight Next or Moonlight Preview is already installed. Run frontend-update.' >&2
     exit 1
 fi
 
-local_stage=$(mktemp -d "$root/build/.moonlight-preview.XXXXXX")
+local_stage=$(mktemp -d "$root/build/.moonlight-next.XXXXXX")
 remote_stage=
 cleanup() {
     rm -rf "$local_stage"
@@ -102,10 +104,9 @@ if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
 print(version)
 ' "$source_pak/pak.json")
     cp "$runtime/build-packages.txt" "$source_pak/licenses/build-packages.txt"
-    package_name="Moonlight Preview.pak"
-    mv "$source_pak" "$local_stage/$package_name"
-    COPYFILE_DISABLE=1 tar -chzf "$archive" -C "$local_stage" "$package_name"
-    package="$root/build/Moonlight-Preview-$version-h700.tar.gz"
+    mv "$source_pak" "$local_stage/$pak_name"
+    COPYFILE_DISABLE=1 tar -chzf "$archive" -C "$local_stage" "$pak_name"
+    package="$root/build/Moonlight-Next-$version-h700.tar.gz"
     mv -f "$archive" "$package"
     shasum -a 256 "$package"
     exit
@@ -113,9 +114,9 @@ fi
 
 COPYFILE_DISABLE=1 tar -chzf "$archive" -C "$local_stage" pak
 checksum=$(shasum -a 256 "$archive")
-candidate=$(device_shell "mktemp -d '$tools/.moonlight-preview.XXXXXX'")
+candidate=$(device_shell "mktemp -d '$tools/.moonlight-next.XXXXXX'")
 case "$candidate" in
-    "$tools"/.moonlight-preview.[a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9])
+    "$tools"/.moonlight-next.[a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9])
         remote_stage=$candidate
         ;;
     *) echo 'Unexpected staging path on the handheld.' >&2; exit 1 ;;
@@ -131,22 +132,30 @@ test -x pak/engine.sh
 test -x pak/bin/moonlight
 test -x pak/bin/moonlight-frontend
 if [ '$action' = update ]; then
-    test -x '$pak/bin/moonlight-frontend'
-    test -r '$pak/licenses/apostrophe-license.txt'
+    installed='$pak'
+    if [ -e '$preview_pak' ]; then
+        if [ -e '$pak' ]; then
+            echo 'Both Moonlight Next and Moonlight Preview are installed. Resolve the duplicate before updating.' >&2
+            exit 1
+        fi
+        installed='$preview_pak'
+    fi
+    test -x \"\$installed/bin/moonlight-frontend\"
+    test -r \"\$installed/licenses/apostrophe-license.txt\"
     if pidof moonlight moonlight-frontend >/dev/null; then
         echo 'Exit Moonlight before updating the Pak.' >&2
         exit 1
     fi
     for file in host host-label; do
-        if [ -f \"$pak/\$file\" ]; then cp \"$pak/\$file\" \"pak/\$file\"; fi
+        if [ -f \"\$installed/\$file\" ]; then cp \"\$installed/\$file\" \"pak/\$file\"; fi
     done
-    mv -T '$pak' previous
+    mv -T \"\$installed\" previous
     if ! mv -nT pak '$pak' || [ -e pak ]; then
-        if [ ! -e '$pak' ]; then mv -nT previous '$pak'; fi
+        if [ ! -e \"\$installed\" ]; then mv -nT previous \"\$installed\"; fi
         exit 1
     fi
 else
     mv -nT pak '$pak'
 fi
 test ! -e pak"
-printf '%s\n' 'Tools → Moonlight Preview is ready.'
+printf '%s\n' 'Tools → Moonlight Next is ready.'

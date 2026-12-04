@@ -43,7 +43,7 @@ case "$action" in
         fi
         device_shell "
             if [ '$action' = pass ] && pidof moonlight moonlight-frontend >/dev/null; then
-                echo 'Exit Moonlight Preview or the active stream before this benchmark.' >&2
+                echo 'Exit Moonlight Next or the active stream before this benchmark.' >&2
                 exit 1
             fi
             PLATFORM=h700 SYSTEM_PATH='$system' USERDATA_PATH='$userdata' LOGS_PATH='$logs' \

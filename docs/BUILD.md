@@ -210,9 +210,9 @@ Build once with `rtk proxy make baseline`. Use `MOONLIGHT_INPUT_BEFORE_RENDER=0`
 
 The first comparison ran the control first. For the reverse-order repeat, run with input-before-render enabled first, then regular scheduling. Use a fresh Windows task output name, handheld log, and reloaded fixture for each pass. Keep `MOONLIGHT_TEST_SECONDS=150 MOONLIGHT_TEST_TRACE=1 MOONLIGHT_CEDAR_UPLOAD=planar SDL_RENDER_VSYNC=0` and confirm the log shows Cedar, planar upload, swap interval 0, and the requested `SDL input before render` state. Collect about 25 scored taps in each pass. Compare kernel-to-dispatch median and p95, kernel-to-present-return latency, rendered FPS during active fullscreen windows, and dropped frames.
 
-### Native frontend preview
+### Moonlight Next frontend
 
-The development preview uses the pinned H700 toolchain and Apostrophe at `5ed3f74`. The build fetches that revision and includes its MIT notice. It links to the SDL2, SDL2_ttf, and SDL2_image libraries supplied by NextUI. Build the baseline engine before installing or updating the preview. [Pinned Apostrophe source](https://github.com/Helaas/Apostrophe/tree/5ed3f74abc89c94848afa08b77d416ee544b1571)
+The frontend uses the pinned H700 toolchain and Apostrophe at `5ed3f74`. The build fetches that revision and includes its MIT notice. It links to the SDL2, SDL2_ttf, and SDL2_image libraries supplied by NextUI. Build the baseline engine before installing or updating the Pak. [Pinned Apostrophe source](https://github.com/Helaas/Apostrophe/tree/5ed3f74abc89c94848afa08b77d416ee544b1571)
 
 ```sh
 rtk proxy make baseline
@@ -221,9 +221,9 @@ rtk proxy make frontend-discover
 rtk proxy make frontend-check
 ```
 
-`frontend-install` creates **Tools → Moonlight Preview** beside the smoke Pak. Run `rtk proxy make frontend-update` for an existing installation. Either includes the baseline engine and, when present, the locally extracted Cedar runtime after verifying its SHA-256 manifest. Keep the development Pak local. The saved list and streaming settings live in `Moonlight/hosts.tsv` under NextUI userdata. The client identity lives in `Moonlight/keys`. On first launch, the preview imports any PC preconfigured in the old Pak. `frontend-discover` scans the LAN over USB, and `frontend-check` lists apps on the first saved host.
+`frontend-install` creates **Tools → Moonlight Next** on a fresh card. Run `rtk proxy make frontend-update` to replace an existing Moonlight Preview or Moonlight Next installation. Both commands include the baseline engine and, when present, the locally extracted Cedar runtime after verifying its SHA-256 manifest. The saved PCs, streaming settings, pairing identity, and mouse speed stay in `Moonlight/` under NextUI userdata. The update carries over any Pak-local `host` and `host-label` files used for a preconfigured PC. `frontend-discover` scans the LAN over USB, and `frontend-check` lists apps on the first saved host.
 
-Use **Add PC** to scan or enter a host address. For a new pairing, enter the four-digit handheld PIN in Vibepollo's **PIN** page. The preview saves the PC after the engine confirms pairing. Keep private keys under NextUI userdata.
+Use **Add PC** to scan or enter a host address. For a new pairing, enter the four-digit handheld PIN in Vibepollo's **PIN** page. The Pak saves the PC after the engine confirms pairing. Keep private keys under NextUI userdata.
 
 Open **Settings** to set defaults for all PCs. On a saved PC, press **X · Customize** to choose specific values in **PC Settings** or select **Default** to inherit the current global value. Choose a bitrate preset at 4, 8, or 12 Mbps, or enter a custom value from 1,000 to 30,000 kbps. **Start** saves either screen. The factory settings request 720 × 480, 60 FPS, H.264, and 8 Mbps, with planar upload, VSync off, and Cedar when available. The decoder setting can force FFmpeg. `frontend-check` prints the effective settings for the first saved PC.
 
@@ -244,7 +244,7 @@ Use `rtk proxy make frontend-preview` to check the menus with in-memory settings
 
 ### Local install archive
 
-Run `rtk proxy make frontend-package` to build `build/Moonlight-Preview-<version>-h700.tar.gz`. The command prints the SHA-256. Extract the archive and copy the whole **Moonlight Preview.pak** directory into **Tools/h700** on a NextUI card. Open **Tools → Moonlight Preview** and use **Add PC** if the card has no saved host. [NextUI tool Pak layout](https://github.com/LoveRetro/NextUI/blob/39a06deadfdd2bd08209208ff40752c8e51a449d/PAKS.md)
+For archive testing, `rtk proxy make frontend-package` builds `build/Moonlight-Next-<version>-h700.tar.gz` and prints its SHA-256. Extract the archive and copy the whole **Moonlight Next.pak** directory into **Tools/h700** on a NextUI card. Open **Tools → Moonlight Next** and use **Add PC** if the card has no saved host. The private 0.1.0 release uses the [USB ADB workflow](#moonlight-next-frontend). [NextUI tool Pak layout](https://github.com/LoveRetro/NextUI/blob/39a06deadfdd2bd08209208ff40752c8e51a449d/PAKS.md)
 
 The archive contains the two ARM64 executables, their bundled shared libraries, the controller database, and license notices. It uses FFmpeg on a clean installation. Local Cedar libraries, installed firmware files, paired hosts, pairing keys, and diagnostics are omitted. Copy the Pak directory as a unit so its executable files and matching libraries stay together.
 
@@ -252,7 +252,7 @@ Versions 0.0.11 and 0.0.12 were extracted under verified handheld temporary dire
 
 The live archive check used the extracted Pak with a temporary copy of the saved host list and the existing pairing identity. It listed all four host apps before the stream. The test entry and its log were archived after the clean disconnect.
 
-If Moonlight Preview fails to start on the verified H700 firmware, use `rtk proxy make frontend-check` for the ADB-installed build and check `/mnt/SDCARD/.userdata/h700/logs/moonlight-preview.txt` for the most recent launch. If an interrupted stream leaves a host session resumable, reopen the same app and use **Start + Select + L1 + R1** to end it cleanly.
+If Moonlight Next fails to start on the verified H700 firmware, use `rtk proxy make frontend-check` for the ADB-installed build and check `/mnt/SDCARD/.userdata/h700/logs/moonlight-next.txt` for the most recent launch. If an interrupted stream leaves a host session resumable, reopen the same app and use **Start + Select + L1 + R1** to end it cleanly.
 
 ### Live audio recovery check
 
@@ -264,6 +264,6 @@ Start Desktop on good Wi-Fi after the operator confirms readiness, using regular
 
 ### Live crash test
 
-After the operator confirms readiness, use the normal Moonlight Preview Pak on good Wi-Fi with USB connected. Open Desktop and play the flash-and-beep clip on the streamed display. Verify the engine log and take a resource snapshot before streaming, during streaming, after the forced exit, and after the final disconnect. The prepared local helper is `build/phase6/live-crash/check.sh`. Its `snapshot` action reads ION, CMA, PCM, mixer controls, the framebuffer, and Moonlight process state. Its `crash` action verifies that the installed frontend owns the only Moonlight Desktop engine before sending `SIGKILL`.
+After the operator confirms readiness, use the regular streaming Pak on good Wi-Fi with USB connected. Open Desktop and play the flash-and-beep clip on the streamed display. Verify the engine log and take a resource snapshot before streaming, during streaming, after the forced exit, and after the final disconnect. The prepared local helper is `build/phase6/live-crash/check.sh`. Its `snapshot` action reads ION, CMA, PCM, mixer controls, the framebuffer, and Moonlight process state. Its `crash` action verifies that the installed frontend owns the only Moonlight Desktop engine before sending `SIGKILL`.
 
 Check that the frontend shows the stream error. Before dismissing it, verify that the PCM device is closed and that the digital playback gain and mixer fingerprint match the pre-stream values. Confirm that the app list returns after dismissal. Open Desktop again, verify restored picture, sound, and controls, and exit with the normal disconnect chord. Confirm that the paired host is idle, compare final resource counters with the pre-stream snapshot, and back out to NextUI.

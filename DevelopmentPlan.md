@@ -401,7 +401,7 @@ These commands are proposed interfaces and may be adjusted to suit the selected 
 
 The intended installation location is:
 
-`Tools/h700/Moonlight.pak/`
+`Tools/h700/Moonlight Next.pak/`
 
 Verify the actual NextUI mount path, environment variables, Pak metadata schema, launch conventions, library paths, and writable configuration directories.
 

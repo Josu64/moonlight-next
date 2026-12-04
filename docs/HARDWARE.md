@@ -66,6 +66,6 @@ On December 4, 2026, the 0.0.27 USB-staged check on NextUI `39a06de` used the pa
 
 ## NextUI paths
 
-- ADB sees `/mnt/SDCARD` as a symlink to `/mnt/sdcard`, mounted from this unit's firmware data partition. The existing tools directory is `/mnt/SDCARD/Tools/h700`. The intended install path is `/mnt/SDCARD/Tools/h700/Moonlight.pak`.
+- ADB sees `/mnt/SDCARD` as a symlink to `/mnt/sdcard`, mounted from this unit's firmware data partition. The streaming Pak installs at `/mnt/SDCARD/Tools/h700/Moonlight Next.pak`. `Moonlight.pak` is the Phase 1 smoke test.
 - The matching H700 launcher exports `PLATFORM`, `SDCARD_PATH`, `SYSTEM_PATH`, `USERDATA_PATH`, `SHARED_USERDATA_PATH`, and `LOGS_PATH`. The probe verified the expected H700 userdata and log directories. The live environment and access from a launched Moonlight Pak remain a Phase 1 check. [H700 launcher](https://github.com/LoveRetro/NextUI/blob/39a06deadfdd2bd08209208ff40752c8e51a449d/skeleton/SYSTEM/h700/paks/MinUI.pak/launch.sh)
 - Report Pak 0.11.0 is installed. Its launcher writes `/mnt/SDCARD/report.txt` when opened from **Tools → Report**. That file was absent during the probe. The project probe collects the scoped engineering inventory directly over USB.
