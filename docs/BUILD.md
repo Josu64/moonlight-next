@@ -119,6 +119,21 @@ See [the button-to-screen protocol](BENCHMARKS.md#button-to-screen-baseline) for
 
 Use the offline replay to compare copy and upload costs with identical Cedar-decoded frames. The replay uses the installed Mali SDL renderer and reports copy, texture upload, and draw through SDL present return separately. See the method and local artifacts in [the controlled replay results](BENCHMARKS.md#cedar-nv12-offline-replay).
 
+Moonlight Benchmark 0.2.0 also runs a camera-free live comparison. With the baseline and verified Cedar runtime built locally, run `rtk proxy make benchmark-update` for an installed Pak or `rtk proxy make benchmark-install` for a fresh install. Verify the installed client and timing tool with `rtk proxy ./scripts/benchmark-device.sh check`.
+
+Run each pass separately after the operator confirms readiness. Play the same looping motion fixture fullscreen on the captured Windows display for both passes. Each pass requests 720 × 480, 60 FPS, H.264, and 8 Mbps with queued Cedar and VSync off, then requests that the host close Desktop. Supply the same host explicitly for both passes on a LAN with multiple paired PCs.
+
+```sh
+rtk proxy mkdir -p build/benchmark/nv12-ab
+rtk proxy ./scripts/benchmark-device.sh pass planar
+rtk proxy ./scripts/benchmark-device.sh logs planar > build/benchmark/nv12-ab/planar.log
+rtk proxy ./scripts/benchmark-device.sh pass nv12
+rtk proxy ./scripts/benchmark-device.sh logs nv12 > build/benchmark/nv12-ab/nv12.log
+rtk proxy python3 scripts/analyze-nv12-benchmark.py build/benchmark/nv12-ab/planar.log build/benchmark/nv12-ab/nv12.log
+```
+
+The report verifies the active upload path, decoder, renderer, and engine hash. It compares client CPU use over the full process, stage mean times and p95 buckets, frame rates after the first 10 seconds, and video drops and errors. These are software measurements through SDL present return. Keep the logs under distinct names for repeated comparisons.
+
 For a live software comparison, build with `make baseline` and use the same moving fixture, bitrate, and VSync setting in both passes. Wait for the tester to confirm readiness before starting each stream. Check that both logs show Cedar, queued delivery, and the requested `Cedar texture upload` mode.
 
 ```sh

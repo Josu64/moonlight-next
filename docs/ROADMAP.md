@@ -46,6 +46,7 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Record and compare button-to-screen latency for Cedar and FFmpeg. The 240 FPS click-to-screen baseline measured a 150 ms median for both decoders over 21 taps each. See [the camera comparison](BENCHMARKS.md#december-3-2026-camera-comparison).
 - [x] Verify native SDL NV12 color output on the RG34XX-SP and expose an opt-in Cedar upload mode.
 - [x] Repeat the Cedar planar and NV12 comparison using fixed-frame replay and software stage timings on the RG34XX-SP. [Controlled replay results](BENCHMARKS.md#cedar-nv12-offline-replay)
+- [ ] Run both Moonlight Benchmark Cedar upload passes with matched fullscreen motion and compare live client CPU, render timings, and frame pacing. [Live Benchmark procedure](BUILD.md#cedar-nv12-comparison)
 - [x] Measure direct NV12 upload against a fresh Cedar planar run. The 240 FPS medians were 141.7 ms for NV12 and 139.6 ms for planar. See [the upload comparison](BENCHMARKS.md#cedar-planar-and-nv12-upload-comparison).
 - [x] Compare VSync on and off with queued Cedar, planar upload, and the same controller fixture. Both measured a 150 ms median at 240 FPS. See [the VSync comparison](BENCHMARKS.md#cedar-vsync-comparison).
 - [x] Trace button input through the Windows fixture and back to SDL presentation in a live session. All 30 trials matched, with an 89.26 ms median from kernel input to SDL present return. See [the software trace results](BENCHMARKS.md#software-latency-trace).

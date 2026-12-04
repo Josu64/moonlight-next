@@ -1,4 +1,4 @@
-.PHONY: probe doctor build inspect smoke deploy logs baseline baseline-check benchmark-fixture benchmark-install benchmark-logs cedar-runtime cedar-probe cedar-test cedar-soak
+.PHONY: probe doctor build inspect smoke deploy logs baseline baseline-check benchmark-fixture benchmark-install benchmark-update benchmark-logs cedar-runtime cedar-probe cedar-test cedar-soak
 .PHONY: frontend frontend-preview frontend-install frontend-update frontend-check frontend-discover frontend-logs frontend-package
 
 H700_IMAGE := ghcr.io/loveretro/h700-toolchain@sha256:9813792fa888861fb3f9c6fede8cf192ea276e8091d6cd9541033ba09627bb26
@@ -62,6 +62,9 @@ benchmark-fixture:
 
 benchmark-install:
 	@./scripts/benchmark-device.sh install
+
+benchmark-update:
+	@./scripts/benchmark-device.sh update
 
 benchmark-logs:
 	@./scripts/benchmark-device.sh logs

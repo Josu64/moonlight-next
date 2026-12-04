@@ -7,24 +7,56 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 
 tools=/mnt/SDCARD/Tools/h700
 pak="$tools/Moonlight Benchmark.pak"
-log=/mnt/SDCARD/.userdata/h700/logs/moonlight-benchmark.txt
+system=/mnt/SDCARD/.system/h700
+userdata=/mnt/SDCARD/.userdata/h700
+logs="$userdata/logs"
+action=${1:-}
+mode=${2:-}
+host=${3:-}
 
-case "${1:-}" in
-    install|logs) ;;
-    *) printf 'Usage: %s install|logs\n' "$0" >&2; exit 2 ;;
+case "$action" in
+    install|update|check) [ "$#" -eq 1 ] || exit 2 ;;
+    pass)
+        [ "$#" -le 3 ] || exit 2
+        case "$mode" in planar|nv12) ;; *) exit 2 ;; esac
+        case "$host" in -*|.*|*[!a-zA-Z0-9.-]*) exit 2 ;; esac
+        [ "${#host}" -le 253 ] || exit 2
+        ;;
+    logs)
+        [ "$#" -le 2 ] || exit 2
+        case "$mode" in ''|planar|nv12) ;; *) exit 2 ;; esac
+        ;;
+    *) printf 'Usage: %s install | update | check | pass planar|nv12 [HOST] | logs [planar|nv12]\n' "$0" >&2; exit 2 ;;
 esac
 find_adb
 require_target
 
-if [ "$1" = logs ]; then
-    device_shell "cat '$log'"
-    exit
-fi
+case "$action" in
+    logs)
+        device_shell "cat '$logs/moonlight-benchmark${mode:+-$mode}.txt'"
+        exit
+        ;;
+    check|pass)
+        args=--check-nv12
+        if [ "$action" = pass ]; then
+            args="--nv12 $mode ${host:+$host}"
+        fi
+        device_shell "
+            if [ '$action' = pass ] && pidof moonlight moonlight-frontend >/dev/null; then
+                echo 'Exit Moonlight Preview or the active stream before this benchmark.' >&2
+                exit 1
+            fi
+            PLATFORM=h700 SYSTEM_PATH='$system' USERDATA_PATH='$userdata' LOGS_PATH='$logs' \
+                '$pak/launch.sh' $args"
+        exit
+        ;;
+esac
 
 runtime="$root/build/baseline"
+vendor="$root/build/phase3/vendor"
 test -x "$runtime/bin/moonlight"
 device_shell "test -d '$tools' && test -d '/mnt/SDCARD/.userdata/h700/Moonlight/keys'" >/dev/null
-if device_shell "test -e '$pak'" >/dev/null; then
+if [ "$action" = install ] && device_shell "test -e '$pak'" >/dev/null; then
     echo 'Moonlight Benchmark is already installed. Open it from Tools.'
     exit 1
 fi
@@ -34,7 +66,11 @@ remote_stage=
 cleanup() {
     rm -rf "$local_stage"
     if [ -n "$remote_stage" ]; then
-        device_shell "rm -rf '$remote_stage'" >/dev/null
+        device_shell "if [ -d '$remote_stage/previous' ] && [ ! -e '$pak' ]; then
+    echo 'Kept previous Benchmark at $remote_stage/previous' >&2
+else
+    rm -rf '$remote_stage'
+fi"
     fi
 }
 trap cleanup EXIT
@@ -49,6 +85,14 @@ cp "$root/baseline/benchmark-pak.json" "$source_pak/pak.json"
 for directory in bin lib share licenses; do
     ln -s "$runtime/$directory" "$source_pak/$directory"
 done
+if [ -d "$vendor" ]; then
+    manifest="$root/phase3/trimui-v1.1.1.sha256"
+    (cd "$vendor" && shasum -a 256 -c "$manifest")
+    mkdir "$source_pak/cedar"
+    while read -r _ library; do
+        ln -s "$vendor/$library" "$source_pak/cedar/$library"
+    done < "$manifest"
+fi
 archive="$local_stage/pak.tar.gz"
 COPYFILE_DISABLE=1 tar -chzf "$archive" -C "$local_stage" pak
 
@@ -68,6 +112,20 @@ printf '%s  %s\n' '${checksum%% *}' pak.tar.gz | sha256sum -c -
 tar -xzf pak.tar.gz
 test -x pak/bin/moonlight
 test -x pak/launch.sh
-mv -nT pak '$pak'
+if [ '$action' = update ]; then
+    test -x '$pak/launch.sh'
+    test -x '$pak/bin/moonlight'
+    if pidof moonlight >/dev/null; then
+        echo 'Exit the active stream before updating the Benchmark Pak.' >&2
+        exit 1
+    fi
+    mv -T '$pak' previous
+    if ! mv -nT pak '$pak' || [ -e pak ]; then
+        if [ ! -e '$pak' ]; then mv -nT previous '$pak'; fi
+        exit 1
+    fi
+else
+    mv -nT pak '$pak'
+fi
 test ! -e pak"
-printf 'Installed Tools → Moonlight Benchmark.\n'
+printf 'Tools → Moonlight Benchmark is ready.\n'
