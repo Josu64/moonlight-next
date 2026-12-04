@@ -760,8 +760,15 @@ static int select_host_menu(struct host_list *saved, int selected, bool *customi
     options.footer_update_userdata = saved;
     options.initial_index = selected;
     update_host_footer(&options, selected, saved);
+
+    // Apostrophe uses its extra-large font for list titles.
+    options.item_font = ap_get_font(AP_FONT_LARGE);
+    TTF_Font *title_font = ap_get_font(AP_FONT_EXTRA_LARGE);
+    ap__g.fonts[AP_FONT_EXTRA_LARGE] = options.item_font;
     ap_list_result choice;
-    if (ap_list(&options, &choice) != AP_OK)
+    int result = ap_list(&options, &choice);
+    ap__g.fonts[AP_FONT_EXTRA_LARGE] = title_font;
+    if (result != AP_OK)
         return -1;
     *customize = choice.action == AP_ACTION_SECONDARY_TRIGGERED;
     return choice.selected_index;
