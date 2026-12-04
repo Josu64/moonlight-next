@@ -53,6 +53,7 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Trace button input through the Windows fixture and back to SDL presentation in a live session. All 30 trials matched, with an 89.26 ms median from kernel input to SDL present return. See [the software trace results](BENCHMARKS.md#software-latency-trace).
 - [x] Run the SDL loop and Windows capture probes together. All 25 trials matched, with a 46.10 ms median from Windows input observation to the WGC callback. SDL present overlapped 85.2% of the summed handheld input dispatch wait. See [the matched run](BENCHMARKS.md#matched-handheld-and-windows-run).
 - [x] A/B the bounded SDL input batch before rendering. The test build passed the event-ordering check on the handheld. The first comparison matched 25 taps per mode and reduced dispatch p95 by 29.50 ms. See [the comparison results](BENCHMARKS.md#input-before-render-comparison).
+- [x] Measure the 5 ms input submission target against the current SDL path with **Input before render** enabled. The 50-tap Preview engine baseline measured 15.737 ms at p95. [Current Preview input baseline](BENCHMARKS.md#current-preview-engine-input-baseline)
 
 ## Phase 5 native frontend
 

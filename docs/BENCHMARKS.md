@@ -252,6 +252,19 @@ The December 3 reverse-order repeat used Moonlight Preview 0.0.10 (engine SHA-25
 
 Pacing uses the complete five-second windows between the first and last scored taps, five for regular scheduling and seven for input-before-render. The Windows observer matched the first 25 markers in each pass. The handheld’s fixed sampling grid missed the shifted markers in the enabled pass, so its first 25 scored input records were identified by the tap sequence and relative spacing. Both series included the single unscored binding press. The largest relative timing differences between handheld and Windows tap sequences were 44.78 ms for the control and 22.22 ms for the variant. The control’s decoded markers independently matched all 26 scored taps. A paired comparison through SDL present return is available for the earlier fixed-order run. The reverse-order repeat verifies the dispatch gain and observed pacing with the variant tested first. Raw traces and Windows captures are under ignored `build/phase4/`.
 
+##### Current Preview engine input baseline
+
+On December 4, 2026, the RG34XX-SP ran the same engine binary as Moonlight Preview 0.0.18 (SHA-256 `950f3da5c9b45f1bd66ae13dceadbcb216b5c66be74c8001510bac20a59e860d`) with NextUI `NextUI-20261013-0` (`39a06de`), Linux 4.9.170, and the installed SDL 2.28.5. The USB-staged Desktop pass requested 720 × 480 at 60 FPS and 8 Mbps H.264 with queued Cedar planar, VSync off, and **Input before render** on. The 120-second trace excluded the first binding press. All 50 scored A-button taps matched their video markers. There were no lost SDL watch or loop-span records.
+
+| Interval | Median | p95 |
+| --- | ---: | ---: |
+| Linux button event to successful Moonlight input submission | 6.277 ms | 15.737 ms |
+| Linux button event to SDL event watch | 6.14 ms | 15.63 ms |
+| SDL event watch to input dispatch | 0.06 ms | 0.10 ms |
+| Linux button event to matching SDL present return | 77.29 ms | 98.00 ms |
+
+19 of 50 presses reached Moonlight's input queue within 5 ms. SDL present calls overlapped 313.13 of 343.83 ms (91.1%) of total kernel-to-dispatch wait across the scored taps. After the first 15 seconds, complete five-second windows received 59.93–60.15 FPS and presented 59.35–60.18 FPS. Across the session, the handheld recorded 30 decoded-frame drops with zero sequence gaps, queue overflows, or render errors. This software baseline measures the current SDL path through present return. The raw trace, input report, and matched video rows are under ignored `build/phase4/input-target-check/control.6rMYwF/`.
+
 ##### Sustained gameplay follow-up
 
 On December 3, 2026, the gameplay stream lasted 8 minutes 14 seconds through the Moonlight Preview 0.0.10 native frontend on the same RG34XX-SP firmware and Vibepollo build. The tester chose Dark Souls III because they knew its timing. The stream used the saved 720 × 480, 60 FPS, 4 Mbps profile with Cedar planar, VSync off, and input-before-render enabled by the temporary test Pak. The tester reported noticeable delay in the picture and sound while playing. His estimates varied, and this session recorded frame cadence and errors while the controller was in use.

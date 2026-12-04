@@ -38,6 +38,8 @@ The installed RG34XX-SP launcher exports `DEVICE=rg34xxsp`. With the lid open, `
 
 For the Phase 4 software trace, a read-only input probe on the same firmware matched the `ANBERNIC-keys` joystick's button 0 to `BTN_SOUTH` (304) and confirmed that its evdev interface accepts `EVIOCSCLOCKID` with `CLOCK_MONOTONIC`. The trace opens that input device by name.
 
+The December 4 live trace on the same firmware used the Preview 0.0.18 engine with **Input before render** enabled. All 50 scored taps matched decoded video markers without losing SDL input or loop-span records. Kernel event to Moonlight input submission measured 15.737 ms at p95. [Current Preview input baseline](BENCHMARKS.md#current-preview-engine-input-baseline)
+
 On December 4, 2026, Moonlight Preview 0.0.13 ran on NextUI `NextUI-20261013-0` (`39a06de`), Linux 4.9.170. A USB-staged test compiled the patched Moonlight Embedded `33142e5` stream function with simulated SDL exit reasons and host replies. All eight cases passed, including explicit game and Desktop exits, a host rejection, an unintentional stop, and lid closure. The installed Pak listed four apps from the paired PC.
 
 ### Live Steam Big Picture exit
