@@ -101,6 +101,25 @@ Both passes had zero decoded frame drops, sequence gaps, queue overflows, and re
 
 The client logs, timing metadata, and comparison report are under ignored `build/benchmark/nv12-ab/live.7EWzOW/`.
 
+##### Repeat after restarting the PC and handheld
+
+On December 4, 2026, the tester restarted both systems and repeated the same Benchmark 0.2.0 passes, planar first. The RG34XX-SP firmware, engine hash, renderer, and requested stream settings matched the first live comparison. Both passes reached about 60 incoming FPS soon after startup. The browser meter recorded no samples. The following rates and counts come from the handheld.
+
+| Metric | Planar YUV420 | NV12 |
+| --- | ---: | ---: |
+| Median incoming / presented FPS, seconds 10–35 | 59.76 / 59.56 | 59.96 / 59.76 |
+| Decoded frames dropped, seconds 10–35 | 3 | 8 |
+| Complete five-second windows after 10 s with at least 58 incoming FPS | 9/9 | 5/9 |
+| Frames received / presented, whole pass | 3,491 / 3,312 | 3,140 / 3,131 |
+| Decoded frames dropped, whole pass | 178 | 9 |
+| Client CPU (% of one core, whole process) | 52.3 | 51.6 |
+| Texture upload mean / p95 bucket (ms) | 2.374 / 3.2 | 2.407 / 3.4 |
+| Draw and present mean / p95 bucket (ms) | 8.687 / 29.4 | 8.437 / 14.4 |
+
+The planar pass still received about 60 FPS in the last two windows, while presentation fell to 54.37 and 29.78 FPS. Those windows account for 174 of the 178 decoded-frame drops. During the NV12 pass, incoming video fell to 26.60 FPS in one late window, and presentation followed the incoming rate there. Incoming recovered to 59.77 FPS in the final partial window. Both passes reported zero sequence gaps, video queue overflows, and render errors. The first 25 settled seconds had similar throughput and few drops in both modes. The different late-run conditions prevent attributing the full-pass drop difference to texture format, and full-process CPU and texture upload showed no clear improvement in this pair. The test leaves the causes of both slowdowns unresolved.
+
+The timing metadata, client logs, and comparison report are under ignored `build/benchmark/nv12-ab/reboot.PxpAFE/`.
+
 #### Cedar VSync comparison
 
 December 3, 2026. Both 150-second passes used the same RG34XX-SP firmware, Moonlight Embedded 2.7.1, low-delay Cedar runtime, and queued 720 × 480, 60 FPS, 8 Mbps H.264 settings as the upload comparison above. Both used planar upload, the `mali / opengles2` renderer, and the same Windows controller fixture. SDL reported hint, renderer flag, and swap interval all at 1 for the on pass and all at 0 for the off pass.
