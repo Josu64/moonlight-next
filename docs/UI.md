@@ -26,6 +26,8 @@ The version 0.0.11 settings check saved and reloaded **Input before render** and
 
 On December 4, 2026, the tester paired the clean Moonlight Settings Test 0.0.22 Pak on the RG34XX-SP running NextUI `NextUI-20261013-0` (`39a06de`). The new client initially needed **Launch applications** permission enabled in Vibepollo's **Client Management**. With the global bitrate at 12 Mbps and the PC on **Default**, the Moonlight Embedded 2.7.1 client logged a request for 720 × 480 at 60 FPS and 12,000 kbps. The tester exited the live Desktop stream and the engine returned status 0. The request and exit status were read over USB ADB. Filtered output is under `build/phase5/global-settings-live/`.
 
+In two follow-up Desktop streams on the same build, the tester set the PC to 4 Mbps and then switched it back to **Default**. The global value stayed at 12 Mbps. The saved PC row contained a 4,000 kbps override in the first pass and inherited bitrate in the second. The engine logged requests for 4,000 and 12,000 kbps respectively, and both streams exited with status 0. Both passes used the dedicated controller reader. The filtered ADB logs are `desktop-override.log` and `desktop-default.log` in the same directory.
+
 ## In-stream menu
 
 Tap **M** to open the menu over live video and audio. The menu shows the streamed app title, the handheld battery percentage, and the clock in the NextUI time format. Use the D-pad to move, **A** to select, and **B** to go back. **Continue** returns to the stream. Selecting **End Session** starts closing the session on the PC immediately.
