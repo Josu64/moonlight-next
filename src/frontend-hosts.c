@@ -25,6 +25,7 @@ const struct stream_setting_definition stream_setting_definitions[STREAM_SETTING
     [STREAM_INPUT_BEFORE_RENDER] = { .key = "input_before_render", .label = "Input before render",
                                      .choices = off_on, .choice_count = 2 },
     [STREAM_DEDICATED_READER] = { .key = "dedicated_reader", .label = "Dedicated controller reader",
+                                  .subtitle = "Built-in H700 pad · Tested on RG34XX-SP",
                                   .choices = off_on, .choice_count = 2 },
     [STREAM_CONTROLLER_LAYOUT] = { .key = "controller_layout", .label = "Controller layout",
                                    .choices = controller_layouts, .choice_count = 2,

@@ -27,6 +27,8 @@ struct app_catalog {
 };
 
 static const char engine[] = "./engine.sh";
+static const char product_name[] = "Moonlight Next";
+static const char connecting_to_pc[] = "Connecting to PC";
 
 static int wait_for_child(pid_t child)
 {
@@ -182,9 +184,9 @@ static int quick_host_status(void *userdata)
     return request_host_status(userdata, "3");
 }
 
-static bool apps_host_available(struct moonlight_host *host)
+static bool apps_host_available(struct moonlight_host *host, const char *message)
 {
-    ap_process_opts checking = { .message = "Checking PC" };
+    ap_process_opts checking = { .message = message };
     int status = ap_process_message(&checking, quick_host_status, host);
     if (status == 0)
         return true;
@@ -316,7 +318,7 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
         options.visible_start_index = choice.visible_start_index;
         if (preview)
             continue;
-        if (!apps_host_available(catalog->host))
+        if (!apps_host_available(catalog->host, connecting_to_pc))
             return 0;
 
         export_stream_theme();
@@ -328,7 +330,7 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
             return -1;
         if (sleep_status != 0)
             show_message("Stream closed. The handheld couldn't suspend.");
-        if (!apps_host_available(catalog->host))
+        if (!apps_host_available(catalog->host, "Checking PC"))
             return 0;
         if (lid_closed) {
             if (result == SESSION_LID_END_FAILED)
@@ -516,12 +518,13 @@ static int add_pc(const char *path, struct host_list *saved, bool preview)
         return -1;
 
     if (!preview) {
-        ap_process_opts checking = { .message = "Checking PC" };
+        ap_process_opts checking = { .message = connecting_to_pc };
         int state = ap_process_message(&checking, host_status, &host);
         if (state == HOST_UNPAIRED) {
             int result = pair_host(&host);
             if (result == AP_CANCELLED)
                 return -1;
+            checking.message = "Checking PC";
             if (result != AP_OK || ap_process_message(&checking, host_status, &host) != 0) {
                 show_message("Pairing failed or timed out. Check the PC and try again.");
                 return -1;
@@ -547,7 +550,7 @@ static int show_apps(ap_config *config, struct moonlight_host *host, bool previe
         if (loaded == 0)
             loaded = append_title(&catalog, "Desktop");
     } else {
-        ap_process_opts loading = { .message = "Loading apps" };
+        ap_process_opts loading = { .message = connecting_to_pc };
         loaded = ap_process_message(&loading, load_catalog, &catalog);
     }
 
@@ -617,7 +620,7 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
         setting_rows[i] = row_count;
         items[row_count++] = (ap_options_item){ .label = definition->label, .type = AP_OPT_STANDARD,
                                                .options = choices[i], .option_count = count,
-                                               .selected_option = selected };
+                                               .selected_option = selected, .subtitle = definition->subtitle };
         if (i == STREAM_BITRATE) {
             custom_row = row_count;
             items[row_count++] = (ap_options_item){ .label = "Set custom bitrate", .type = AP_OPT_CLICKABLE };
@@ -722,7 +725,7 @@ static int select_host_menu(struct host_list *saved, int selected, bool *customi
         { .button = AP_BTN_A, .label = "OPEN", .is_confirm = true },
         { .button = AP_BTN_X, .label = "CUSTOMIZE" },
     };
-    ap_list_opts options = ap_list_default_opts("Moonlight", items, saved->count + 2);
+    ap_list_opts options = ap_list_default_opts(product_name, items, saved->count + 2);
     options.status_bar = &status;
     options.footer = footer;
     options.footer_update = update_host_footer;
@@ -820,7 +823,7 @@ int main(int argc, char **argv)
     if (check)
         return prepared == 0 ? check_apps(&saved) : 1;
 
-    ap_config config = { .window_title = "Moonlight", .is_nextui = true };
+    ap_config config = { .window_title = product_name, .is_nextui = true };
     if (!start_ui(&config))
         return 1;
     int exit_status = 0;

@@ -32,6 +32,7 @@ struct stream_setting_definition {
     unsigned int choice_count;
     unsigned int default_value;
     bool global_only;
+    const char *subtitle;
 };
 
 extern const struct stream_setting_definition stream_setting_definitions[STREAM_SETTING_COUNT];
