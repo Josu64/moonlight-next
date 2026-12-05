@@ -56,6 +56,8 @@ The tester saw the last frame hold briefly before the app list returned. The cli
 
 The tester later recalled pressing the local exit chord in the original incident after video stopped on the Windows shutdown screen. After the captured run, he tried Steam Big Picture again from Apps while the PC was off and reported about 15 seconds before the error appeared.
 
+The repeat on December 5 used the same streaming engine and settings with the revised availability-check frontend. This pass included the local exit chord on the frozen Windows shutdown screen. ADB remained responsive. After the streaming threads exited, the engine main thread stayed in an interruptible poll across 66.19 seconds of samples from the Mac. A snapshot taken during the wait matched an engine file descriptor to a TCP connection in `SYN_SENT` on the host's GameStream HTTPS port 47984. The engine exited on its own with status 20, which identifies a failed host session-end request. The capture is under ignored `build/host-shutdown/capture-bh8wkfxb/`.
+
 ### Live stream overlay
 
 On December 4, 2026, a USB ADB probe opened the built-in `ANBERNIC-keys` controller on NextUI `NextUI-20261013-0` (`39a06de`). The installed SDL 2.28.5 mapping exposed Guide as button 8, Start as button 7, R3 as button 10, and the right trigger as an axis. A separate on-device test used the patched Moonlight Embedded `33142e5` overlay and input code with a software renderer and simulated controller and host input. It verified compositing over changing frames, suppressing menu and chord input, mouse routing, keyboard events, and the explicit end-session action.

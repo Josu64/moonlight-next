@@ -37,7 +37,7 @@ RUN git init /cedar && cd /cedar \
     && git fetch --depth=1 origin b36a39c18cc36347e417c5df3f04875f4d9652c8 \
     && git checkout --detach FETCH_HEAD && git apply /nextui/tsp-headless.patch
 
-COPY input-before-render.patch end-session-on-disconnect.patch host-setup.patch session-summary.patch audio-queue-recovery.patch h700-lid-stream.patch /nextui/
+COPY input-before-render.patch end-session-on-disconnect.patch session-end-timeout.patch host-setup.patch session-summary.patch audio-queue-recovery.patch h700-lid-stream.patch /nextui/
 
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libsdl2-ttf-dev && rm -rf /var/lib/apt/lists/*
@@ -52,6 +52,7 @@ RUN cd /moonlight && git apply /nextui/h700.patch \
     && git apply /nextui/latency-trace.patch \
     && git apply /nextui/input-before-render.patch \
     && git apply /nextui/end-session-on-disconnect.patch \
+    && git apply /nextui/session-end-timeout.patch \
     && git apply /nextui/host-setup.patch \
     && git apply /nextui/session-summary.patch \
     && git apply /nextui/audio-queue-recovery.patch \

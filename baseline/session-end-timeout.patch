@@ -1,0 +1,121 @@
+diff --git a/libgamestream/client.c b/libgamestream/client.c
+index bf50a77..14991e2 100644
+--- a/libgamestream/client.c
++++ b/libgamestream/client.c
+@@ -164,7 +164,7 @@ static int load_cert(const char* keyDirectory) {
+   return GS_OK;
+ }
+
+-static int request_serverinfo(PSERVER_DATA server, bool https, PHTTP_DATA data) {
++static int request_serverinfo(PSERVER_DATA server, bool https, PHTTP_DATA data, long timeout_ms) {
+   uuid_t uuid;
+   char uuid_str[UUID_STRLEN];
+   char url[4096];
+@@ -173,7 +173,7 @@ static int request_serverinfo(PSERVER_DATA server, bool https, PHTTP_DATA data)
+   uuid_unparse(uuid, uuid_str);
+   snprintf(url, sizeof(url), "%s://%s:%d/serverinfo?uniqueid=%s&uuid=%s",
+     https ? "https" : "http", server->serverInfo.address, https ? server->httpsPort : server->httpPort, unique_id, uuid_str);
+-  return http_request(url, data);
++  return http_request_with_timeout(url, data, timeout_ms);
+ }
+
+ static int load_serverinfo(PSERVER_DATA server, bool https) {
+@@ -189,7 +189,7 @@ static int load_serverinfo(PSERVER_DATA server, bool https) {
+     ret = GS_OUT_OF_MEMORY;
+     goto cleanup;
+   }
+-  if (request_serverinfo(server, https, data) != GS_OK) {
++  if (request_serverinfo(server, https, data, 0) != GS_OK) {
+     ret = GS_IO_ERROR;
+     goto cleanup;
+   }
+@@ -780,7 +780,7 @@ int gs_start_app(PSERVER_DATA server, STREAM_CONFIGURATION *config, int appId, b
+   return ret;
+ }
+
+-int gs_quit_app(PSERVER_DATA server) {
++static int quit_app(PSERVER_DATA server, long timeout_ms) {
+   int ret = GS_OK;
+   char url[4096];
+   uuid_t uuid;
+@@ -793,7 +793,7 @@ int gs_quit_app(PSERVER_DATA server) {
+   uuid_generate_random(uuid);
+   uuid_unparse(uuid, uuid_str);
+   snprintf(url, sizeof(url), "https://%s:%u/cancel?uniqueid=%s&uuid=%s", server->serverInfo.address, server->httpsPort, unique_id, uuid_str);
+-  if ((ret = http_request(url, data)) != GS_OK)
++  if ((ret = http_request_with_timeout(url, data, timeout_ms)) != GS_OK)
+     goto cleanup;
+
+   if ((ret = xml_status(data->memory, data->size)) != GS_OK)
+@@ -814,7 +814,13 @@ int gs_quit_app(PSERVER_DATA server) {
+   return ret;
+ }
+
++int gs_quit_app(PSERVER_DATA server) {
++  return quit_app(server, 0);
++}
++
+ int gs_quit_app_if_current(PSERVER_DATA server, int app_id) {
++  // After the stream stops, a shutting-down host can leave HTTPS unanswered.
++  const long timeout_ms = 3000;
+   if (app_id <= 0)
+     return GS_INVALID;
+
+@@ -824,7 +830,7 @@ int gs_quit_app_if_current(PSERVER_DATA server, int app_id) {
+
+   char *paired = NULL;
+   char *current = NULL;
+-  int ret = request_serverinfo(server, true, data);
++  int ret = request_serverinfo(server, true, data, timeout_ms);
+   if (ret == GS_OK)
+     ret = xml_status(data->memory, data->size);
+   if (ret == GS_OK)
+@@ -842,7 +848,7 @@ int gs_quit_app_if_current(PSERVER_DATA server, int app_id) {
+     if (errno || end == current || *end || (running != 0 && running != app_id)) {
+       ret = GS_FAILED;
+     } else if (running == app_id) {
+-      ret = gs_quit_app(server);
++      ret = quit_app(server, timeout_ms);
+     }
+   }
+
+diff --git a/libgamestream/http.c b/libgamestream/http.c
+index 0ca97f0..1415f89 100644
+--- a/libgamestream/http.c
++++ b/libgamestream/http.c
+@@ -71,6 +71,16 @@ int http_init(const char* keyDirectory, int logLevel) {
+ }
+
+ int http_request(char* url, PHTTP_DATA data) {
++  return http_request_with_timeout(url, data, 0);
++}
++
++int http_request_with_timeout(char* url, PHTTP_DATA data, long timeout_ms) {
++  CURLcode res = curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, timeout_ms);
++  if (res != CURLE_OK) {
++    gs_error = curl_easy_strerror(res);
++    return GS_FAILED;
++  }
++
+   curl_easy_setopt(curl, CURLOPT_WRITEDATA, data);
+   curl_easy_setopt(curl, CURLOPT_URL, url);
+ #ifdef __FreeBSD__
+@@ -88,7 +98,7 @@ int http_request(char* url, PHTTP_DATA data) {
+
+     data->size = 0;
+   }
+-  CURLcode res = curl_easy_perform(curl);
++  res = curl_easy_perform(curl);
+
+   if(res != CURLE_OK) {
+     gs_error = curl_easy_strerror(res);
+diff --git a/libgamestream/http.h b/libgamestream/http.h
+index f06ace1..8b33294 100644
+--- a/libgamestream/http.h
++++ b/libgamestream/http.h
+@@ -32,4 +32,5 @@ typedef struct _HTTP_DATA {
+ int http_init(const char* keyDirectory, int logLevel);
+ PHTTP_DATA http_create_data();
+ int http_request(char* url, PHTTP_DATA data);
++int http_request_with_timeout(char* url, PHTTP_DATA data, long timeout_ms);
+ void http_free_data(PHTTP_DATA data);

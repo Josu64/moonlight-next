@@ -54,7 +54,9 @@ An independent Windows observer can measure between the first XInput poll that s
 
 ## Host shutdown recovery
 
-The December 5 Big Picture shutdown pass showed a last-frame pause followed by a clean return to the app list after the ENet disconnect. The engine logged video inactivity before teardown and completed every logged stop stage. The cause of the earlier persistent freeze remains open. A subsequent capture needs the engine log, ADB thread states, wait channels, and kernel stacks while the screen is stuck to locate the stall. [Live shutdown notes](HARDWARE.md#live-windows-shutdown-from-steam-big-picture)
+The first December 5 Big Picture shutdown pass showed a last-frame pause followed by a clean return to the app list after the ENet disconnect. The repeat used the local exit chord while Windows was shutting down. The capture showed an interruptible TCP connection wait on the host's HTTPS port after stream teardown, followed by the exit status for failed host session cleanup. The local quit path checks the current app via `/serverinfo` and requests `/cancel` only when the app still matches. [Live shutdown notes](HARDWARE.md#live-windows-shutdown-from-steam-big-picture) · [Session-end path](../baseline/end-session-on-disconnect.patch)
+
+The fix limits each of these two HTTP transfers to three seconds. A loopback TLS fixture ran against the exported ARM64 GameStream library. It measured 3.03 seconds when `/serverinfo` stalled and 3.04 seconds when `/cancel` stalled. It also verified successful cancellation for the selected app, skipped cancellation for an idle host or a different app, and a successful ordinary request taking longer than three seconds on the same curl handle. The live shutdown and chord pass on the updated Pak is pending. [Timeout patch](../baseline/session-end-timeout.patch) · [libcurl transfer deadline](https://curl.se/libcurl/c/CURLOPT_TIMEOUT_MS.html)
 
 ## Phase 6 package provenance
 
