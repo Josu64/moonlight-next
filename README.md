@@ -10,6 +10,24 @@ On the handheld, open **Tools → Moonlight Next**. Choose a saved PC or use **A
 
 Version 0.1.0 is a private release installed over USB ADB. The [build notes](docs/BUILD.md#moonlight-next-frontend) cover fresh installs, upgrades from Moonlight Preview, and the macOS UI preview.
 
+### Experimental dedicated controller reader
+
+The **Dedicated controller reader** setting appears on the RG34XX-SP by default. To show it on another H700 model, connect the handheld over USB and run this ADB command.
+
+```sh
+adb shell 'mkdir -p /mnt/SDCARD/.userdata/h700/Moonlight && touch /mnt/SDCARD/.userdata/h700/Moonlight/enable-experimental-controller-reader'
+```
+
+Reopen Moonlight Next and turn **Dedicated controller reader** on in **Settings** or **PC Settings**. The reader requires a matching built-in controller layout and falls back to SDL when the layout is incompatible. The marker survives Pak updates.
+
+To hide the setting again on that model, run this command and reopen Moonlight Next.
+
+```sh
+adb shell 'rm -f /mnt/SDCARD/.userdata/h700/Moonlight/enable-experimental-controller-reader'
+```
+
+See the [build notes](docs/BUILD.md#test-the-dedicated-reader-on-other-h700-models) for the log messages that confirm which reader is active.
+
 ## Run the device probe
 
 Connect one handheld over a USB data cable, then run:
