@@ -169,6 +169,30 @@ static void show_message(const char *text)
     ap_confirmation(&message, &result);
 }
 
+static int request_host_status(const struct moonlight_host *host, char *deadline)
+{
+    char port[6];
+    snprintf(port, sizeof(port), "%u", host->port);
+    char *argv[] = { (char *)engine, "status", (char *)host->address, port, deadline, NULL };
+    return run_command(argv);
+}
+
+static int quick_host_status(void *userdata)
+{
+    return request_host_status(userdata, "3");
+}
+
+static bool apps_host_available(struct moonlight_host *host)
+{
+    ap_process_opts checking = { .message = "Checking PC" };
+    int status = ap_process_message(&checking, quick_host_status, host);
+    if (status == 0)
+        return true;
+    show_message(status == HOST_UNPAIRED ? "Pair this PC again to stream."
+                                         : "PC is unavailable. Check that it's on and connected.");
+    return false;
+}
+
 static int read_playback_gain(FILE *output, void *userdata)
 {
     char line[8], end;
@@ -292,6 +316,8 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
         options.visible_start_index = choice.visible_start_index;
         if (preview)
             continue;
+        if (!apps_host_available(catalog->host))
+            return 0;
 
         export_stream_theme();
         ap_quit();
@@ -300,9 +326,11 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
         int sleep_status = lid_closed ? suspend_for_lid() : 0;
         if (!start_ui(config))
             return -1;
+        if (sleep_status != 0)
+            show_message("Stream closed. The handheld couldn't suspend.");
+        if (!apps_host_available(catalog->host))
+            return 0;
         if (lid_closed) {
-            if (sleep_status != 0)
-                show_message("Stream closed. The handheld couldn't suspend.");
             if (result == SESSION_LID_END_FAILED)
                 show_message("The PC did not confirm that the Desktop session ended.");
             continue;
@@ -327,11 +355,7 @@ static int discover_hosts(void *userdata)
 
 static int host_status(void *userdata)
 {
-    struct moonlight_host *host = userdata;
-    char port[6];
-    snprintf(port, sizeof(port), "%u", host->port);
-    char *argv[] = { (char *)engine, "status", host->address, port, NULL };
-    return run_command(argv);
+    return request_host_status(userdata, NULL);
 }
 
 static bool pairing_pin(char pin[5])

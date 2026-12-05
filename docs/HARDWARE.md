@@ -54,6 +54,8 @@ On December 5, 2026, the tester shut down Windows from Steam Big Picture while s
 
 The tester saw the last frame hold briefly before the app list returned. The client logged two final video windows with zero received frames, totaling 7.262 seconds through SDL loop exit. It reported an unexpected control disconnect with callback error -1, completed stream cleanup, and exited with status 0. USB ADB sampled the frontend and engine threads about every 2.2 seconds during the transition and remained responsive. The video windows measure time without received frames on the handheld. The Windows shutdown action and visible return to the list were not timestamped. The original persistent freeze remains unreproduced. Local capture files are under ignored `build/host-shutdown/capture-ezx_7_8o/`.
 
+The tester later recalled pressing the local exit chord in the original incident after video stopped on the Windows shutdown screen. After the captured run, he tried Steam Big Picture again from Apps while the PC was off and reported about 15 seconds before the error appeared.
+
 ### Live stream overlay
 
 On December 4, 2026, a USB ADB probe opened the built-in `ANBERNIC-keys` controller on NextUI `NextUI-20261013-0` (`39a06de`). The installed SDL 2.28.5 mapping exposed Guide as button 8, Start as button 7, R3 as button 10, and the right trigger as an axis. A separate on-device test used the patched Moonlight Embedded `33142e5` overlay and input code with a software renderer and simulated controller and host input. It verified compositing over changing frames, suppressing menu and chord input, mouse routing, keyboard events, and the explicit end-session action.

@@ -6,13 +6,13 @@ case "${1:-}" in
         exec timeout -k 2 9 ./bin/moonlight discover
         ;;
     status)
-        exec timeout -k 2 12 ./bin/moonlight host-status -keydir "$MOONLIGHT_KEYDIR" -port "$3" "$2"
+        exec timeout -k 1 "${4:-12}" ./bin/moonlight host-status -keydir "$MOONLIGHT_KEYDIR" -port "$3" "$2"
         ;;
     pair)
         exec timeout -k 2 75 ./bin/moonlight pair -keydir "$MOONLIGHT_KEYDIR" -port "$3" -pin "$4" "$2"
         ;;
     list)
-        exec timeout -k 2 15 ./bin/moonlight list -keydir "$MOONLIGHT_KEYDIR" -port "$3" "$2"
+        exec timeout -k 1 5 ./bin/moonlight list -keydir "$MOONLIGHT_KEYDIR" -port "$3" "$2"
         ;;
     playback-gain|restore-playback-gain)
         [ "${DEVICE:-}" = rg34xxsp ] && [ "$(cat /proc/asound/card0/id)" = audiocodec ] || exit 1
