@@ -30,6 +30,23 @@ static const char engine[] = "./engine.sh";
 static const char product_name[] = "Moonlight Next";
 static const char connecting_to_pc[] = "Connecting to PC";
 
+static bool is_rg34xxsp(void)
+{
+    const char *device = getenv("DEVICE");
+    return device && strcmp(device, "rg34xxsp") == 0;
+}
+
+static bool dedicated_reader_available(void)
+{
+    const char *experimental = getenv("MOONLIGHT_EXPERIMENTAL_CONTROLLER_READER");
+    return is_rg34xxsp() || (experimental && strcmp(experimental, "1") == 0);
+}
+
+static bool dedicated_reader_enabled(const struct stream_settings *settings)
+{
+    return dedicated_reader_available() && settings->values[STREAM_DEDICATED_READER];
+}
+
 static int wait_for_child(pid_t child)
 {
     int status;
@@ -230,8 +247,7 @@ static int stream_app(struct moonlight_host *host, char *title)
 {
     char port[6], bitrate[6];
     int playback_gain = -1;
-    const char *device = getenv("DEVICE");
-    if (device && strcmp(device, "rg34xxsp") == 0) {
+    if (is_rg34xxsp()) {
         char *read_gain[] = { (char *)engine, "playback-gain", NULL };
         if (capture_engine(read_gain, STDOUT_FILENO, read_playback_gain, &playback_gain) != 0)
             playback_gain = -1;
@@ -246,7 +262,7 @@ static int stream_app(struct moonlight_host *host, char *title)
                      host->settings.values[STREAM_DECODER] ? "ffmpeg" : "auto",
                      host->settings.values[STREAM_INPUT_BEFORE_RENDER] ? "1" : "0",
                      host->settings.values[STREAM_NV12_UPLOAD] ? "nv12" : "planar",
-                     host->settings.values[STREAM_DEDICATED_READER] ? "1" : "0", (char *)layout, NULL };
+                     dedicated_reader_enabled(&host->settings) ? "1" : "0", (char *)layout, NULL };
     int status = run_command(argv);
     fprintf(stderr, "Stream exited with status %d.\n", status);
     if (status == -1 && playback_gain >= 0) {
@@ -593,9 +609,10 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
     int setting_rows[STREAM_SETTING_COUNT];
     int row_count = 0;
     int custom_row = -1;
+    bool show_dedicated_reader = dedicated_reader_available();
     for (int i = 0; i < STREAM_SETTING_COUNT; ++i) {
         const struct stream_setting_definition *definition = &stream_setting_definitions[i];
-        if (host && definition->global_only) {
+        if ((host && definition->global_only) || (i == STREAM_DEDICATED_READER && !show_dedicated_reader)) {
             setting_rows[i] = -1;
             continue;
         }
@@ -620,7 +637,7 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
         setting_rows[i] = row_count;
         items[row_count++] = (ap_options_item){ .label = definition->label, .type = AP_OPT_STANDARD,
                                                .options = choices[i], .option_count = count,
-                                               .selected_option = selected, .subtitle = definition->subtitle };
+                                               .selected_option = selected };
         if (i == STREAM_BITRATE) {
             custom_row = row_count;
             items[row_count++] = (ap_options_item){ .label = "Set custom bitrate", .type = AP_OPT_CLICKABLE };
@@ -644,9 +661,11 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
             return;
         if (choice.action == AP_ACTION_CONFIRMED) {
             struct stream_settings settings = {0};
+            unsigned int edited_fields = 0;
             for (int i = 0; i < STREAM_SETTING_COUNT; ++i) {
                 if (setting_rows[i] < 0)
                     continue;
+                edited_fields |= 1u << i;
                 const ap_options_item *item = &items[setting_rows[i]];
                 int index = item->selected_option;
                 if (host && index == item->option_count - 1)
@@ -659,7 +678,7 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
                 settings.is_set[i] = true;
                 settings.values[i] = value;
             }
-            if (save_stream_settings(path, saved, host, &settings) < 0)
+            if (save_stream_settings(path, saved, host, &settings, edited_fields) < 0)
                 show_message("Couldn't save streaming settings.");
             return;
         }
@@ -780,7 +799,7 @@ static int check_apps(struct host_list *saved)
            catalog.host->settings.values[STREAM_DECODER] ? "FFmpeg" : "auto",
            catalog.host->settings.values[STREAM_INPUT_BEFORE_RENDER] ? "on" : "off",
            catalog.host->settings.values[STREAM_NV12_UPLOAD] ? "on" : "off",
-           catalog.host->settings.values[STREAM_DEDICATED_READER] ? "on" : "off",
+           dedicated_reader_enabled(&catalog.host->settings) ? "on" : "off",
            stream_setting_definitions[STREAM_CONTROLLER_LAYOUT].choices[
                catalog.host->settings.values[STREAM_CONTROLLER_LAYOUT]]);
     for (int i = 0; i < catalog.count; ++i)

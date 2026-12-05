@@ -25,7 +25,6 @@ const struct stream_setting_definition stream_setting_definitions[STREAM_SETTING
     [STREAM_INPUT_BEFORE_RENDER] = { .key = "input_before_render", .label = "Input before render",
                                      .choices = off_on, .choice_count = 2 },
     [STREAM_DEDICATED_READER] = { .key = "dedicated_reader", .label = "Dedicated controller reader",
-                                  .subtitle = "Built-in H700 pad · Tested on RG34XX-SP",
                                   .choices = off_on, .choice_count = 2 },
     [STREAM_CONTROLLER_LAYOUT] = { .key = "controller_layout", .label = "Controller layout",
                                    .choices = controller_layouts, .choice_count = 2,
@@ -276,25 +275,31 @@ static int write_host_list(const char *path, const struct host_list *list)
 }
 
 static int update_host_list(struct host_list *list, const struct moonlight_host *host,
-                            const struct stream_settings *settings)
+                            const struct stream_settings *settings, unsigned int edited_fields)
 {
     if (!settings)
         return add_host_entry(list, host);
-    if (!host) {
-        list->defaults = *settings;
-        return 0;
+
+    int index = host ? find_host(list, host) : 0;
+    if (index < 0)
+        return index;
+
+    struct stream_settings *saved = host ? &list->entries[index].settings : &list->defaults;
+    for (int i = 0; i < STREAM_SETTING_COUNT; ++i) {
+        if (edited_fields & (1u << i)) {
+            saved->is_set[i] = settings->is_set[i];
+            saved->values[i] = settings->values[i];
+        }
     }
-    int index = find_host(list, host);
-    if (index >= 0)
-        list->entries[index].settings = *settings;
     return index;
 }
 
 static int persist_host_list(const char *path, struct host_list *list,
-                             const struct moonlight_host *host, const struct stream_settings *settings)
+                             const struct moonlight_host *host, const struct stream_settings *settings,
+                             unsigned int edited_fields)
 {
     if (!path)
-        return update_host_list(list, host, settings);
+        return update_host_list(list, host, settings, edited_fields);
 
     char *lock_path;
     if (asprintf(&lock_path, "%s.lock", path) < 0)
@@ -309,7 +314,7 @@ static int persist_host_list(const char *path, struct host_list *list,
         struct host_list current = *list;
         if (load_host_list(path, &current) >= 0) {
             int previous_count = current.count;
-            index = update_host_list(&current, host, settings);
+            index = update_host_list(&current, host, settings, edited_fields);
             if (index >= 0 && (settings || current.count != previous_count) &&
                 write_host_list(path, &current) < 0)
                 index = -1;
@@ -323,15 +328,16 @@ static int persist_host_list(const char *path, struct host_list *list,
 
 int save_host(const char *path, struct host_list *list, const struct moonlight_host *host)
 {
-    return persist_host_list(path, list, host, NULL);
+    return persist_host_list(path, list, host, NULL, 0);
 }
 
 int save_stream_settings(const char *path, struct host_list *list,
-                         const struct moonlight_host *host, const struct stream_settings *settings)
+                         const struct moonlight_host *host, const struct stream_settings *settings,
+                         unsigned int edited_fields)
 {
     for (int i = 0; i < STREAM_SETTING_COUNT; ++i)
-        if (settings->is_set[i] && (!valid_setting(i, settings->values[i]) ||
-                                    (host && stream_setting_definitions[i].global_only)))
+        if ((edited_fields & (1u << i)) && settings->is_set[i] &&
+            (!valid_setting(i, settings->values[i]) || (host && stream_setting_definitions[i].global_only)))
             return -1;
-    return persist_host_list(path, list, host, settings);
+    return persist_host_list(path, list, host, settings, edited_fields);
 }

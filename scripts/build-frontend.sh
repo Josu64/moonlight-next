@@ -17,7 +17,6 @@ stage=$(mktemp -d "$output/.frontend.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 git -C "$source" archive -o "$stage/apostrophe.tar" "$revision" include LICENSE
 tar -xf "$stage/apostrophe.tar" -C "$stage"
-patch -p1 -d "$stage" < "$root/phase5/apostrophe-options-subtitles.patch"
 cp "$root/src/frontend.c" "$root/src/frontend-hosts.c" "$root/src/frontend-hosts.h" "$stage/"
 
 if [ "$1" = mac ]; then

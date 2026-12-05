@@ -242,6 +242,22 @@ Use `rtk proxy make frontend-preview` to check the menus with in-memory settings
 3. Use **Restore defaults** in global **Settings** and press **Start**. Verify the factory 8,000 kbps on an inheriting PC and verify that a PC with an explicit bitrate keeps its value.
 4. For a live Desktop pass, compare the engine's `Stream 720 x 480, 60 fps, … kbps` log line with the expected bitrate and confirm the exit status. Follow the [handheld test handshake](../AGENTS.md#hands-on-testing) for each pass.
 
+### Test the dedicated reader on other H700 models
+
+The RG34XX-SP shows **Dedicated controller reader** by default. To expose the setting on another H700 model, create the marker under Moonlight's NextUI userdata over USB ADB.
+
+```sh
+adb shell 'mkdir -p /mnt/SDCARD/.userdata/h700/Moonlight && touch /mnt/SDCARD/.userdata/h700/Moonlight/enable-experimental-controller-reader'
+```
+
+Reopen Moonlight Next and set **Dedicated controller reader** to **On** in **Settings** or **PC Settings**. The engine still requires a matching built-in controller layout. Check the stream log for `Controller reader: dedicated (evdev)` or `Controller reader: SDL fallback`. The marker stays in userdata across Pak updates.
+
+To hide the setting again on that model, remove the marker and reopen Moonlight Next.
+
+```sh
+adb shell 'rm -f /mnt/SDCARD/.userdata/h700/Moonlight/enable-experimental-controller-reader'
+```
+
 ### Local install archive
 
 For archive testing, `rtk proxy make frontend-package` builds `build/Moonlight-Next-<version>-h700.tar.gz` and prints its SHA-256. Extract the archive and copy the whole **Moonlight Next.pak** directory into **Tools/h700** on a NextUI card. Open **Tools → Moonlight Next** and use **Add PC** if the card has no saved host. The private 0.1.0 release uses the [USB ADB workflow](#moonlight-next-frontend). [NextUI tool Pak layout](https://github.com/LoveRetro/NextUI/blob/39a06deadfdd2bd08209208ff40752c8e51a449d/PAKS.md)

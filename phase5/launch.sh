@@ -19,6 +19,10 @@ userdata="$USERDATA_PATH/Moonlight"
 umask 077
 export MOONLIGHT_HOSTS="$userdata/hosts.tsv" MOONLIGHT_KEYDIR="$userdata/keys"
 export MOONLIGHT_MOUSE_SPEED_FILE="$userdata/mouse-speed"
+unset MOONLIGHT_EXPERIMENTAL_CONTROLLER_READER
+if [ -f "$userdata/enable-experimental-controller-reader" ]; then
+    export MOONLIGHT_EXPERIMENTAL_CONTROLLER_READER=1
+fi
 mkdir -p "$MOONLIGHT_KEYDIR"
 MOONLIGHT_LEGACY_HOST=
 MOONLIGHT_LEGACY_LABEL=

@@ -32,7 +32,6 @@ struct stream_setting_definition {
     unsigned int choice_count;
     unsigned int default_value;
     bool global_only;
-    const char *subtitle;
 };
 
 extern const struct stream_setting_definition stream_setting_definitions[STREAM_SETTING_COUNT];
@@ -64,8 +63,10 @@ int load_host_list(const char *path, struct host_list *list);
 /* Adds or selects the endpoint and returns its index in the refreshed list. */
 int save_host(const char *path, struct host_list *list, const struct moonlight_host *host);
 /* A null host updates the global defaults. */
+/* Bits in edited_fields select settings to update or clear. */
 int save_stream_settings(const char *path, struct host_list *list,
-                         const struct moonlight_host *host, const struct stream_settings *settings);
+                         const struct moonlight_host *host, const struct stream_settings *settings,
+                         unsigned int edited_fields);
 struct stream_settings resolve_stream_settings(const struct stream_settings *defaults,
                                                const struct stream_settings *overrides);
 bool parse_bitrate(const char *text, unsigned int *bitrate);

@@ -33,7 +33,7 @@ if [ "$action" != package ]; then
     device_shell "test -x '$system/bin/nextval.elf' && test -d '$tools'" >/dev/null
     case "$action" in
         check|discover)
-            device_shell "PLATFORM=h700 SDCARD_PATH=/mnt/SDCARD SYSTEM_PATH='$system' \
+            device_shell "DEVICE=\"\${DEVICE:-\$(uname -n)}\" PLATFORM=h700 SDCARD_PATH=/mnt/SDCARD SYSTEM_PATH='$system' \
 USERDATA_PATH='$userdata' '$pak/launch.sh' --$action"
             exit
             ;;
