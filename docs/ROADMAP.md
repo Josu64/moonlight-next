@@ -89,6 +89,7 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [ ] Verify the **M + Start** Guide shortcut on Windows.
 - [x] Prepare and verify the matching source and notices for a potential public release. [Package provenance](RESEARCH.md#phase-6-package-provenance)
 - [x] Install Moonlight Next 0.1.0 privately over USB ADB and verify startup, preserved pairing and settings, and app listing after upgrading from Preview 0.0.28. [Release handoff](HANDOFF.md#resume-here)
+- [ ] Reproduce and resolve the reported persistent freeze on Windows shutdown from Steam Big Picture before release. The first captured shutdown returned to the app list after at least 7.26 seconds without received video. [Live shutdown notes](HARDWARE.md#live-windows-shutdown-from-steam-big-picture)
 
 ## Open questions in priority order
 

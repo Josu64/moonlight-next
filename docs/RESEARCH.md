@@ -52,6 +52,10 @@ SDL's event watch observes a controller event on the thread adding it to the eve
 
 An independent Windows observer can measure between the first XInput poll that sees the press and the compositor timestamp on a WGC frame containing the matching trial marker. Both measurements can use the Windows performance-counter clock. The WGC frame callback is a later observation point. This observer measures Windows input and compositor timing through its own capture session. Measuring the exact frame retrieval and admission inside Vibepollo requires instrumentation in that capture path. [XInput state API](https://learn.microsoft.com/en-us/windows/win32/api/xinput/nf-xinput-xinputgetstate) · [Windows Graphics Capture timing](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.direct3d11captureframe.systemrelativetime?view=winrt-26100)
 
+## Host shutdown recovery
+
+The December 5 Big Picture shutdown pass showed a last-frame pause followed by a clean return to the app list after the ENet disconnect. The engine logged video inactivity before teardown and completed every logged stop stage. The cause of the earlier persistent freeze remains open. A subsequent capture needs the engine log, ADB thread states, wait channels, and kernel stacks while the screen is stuck to locate the stall. [Live shutdown notes](HARDWARE.md#live-windows-shutdown-from-steam-big-picture)
+
 ## Phase 6 package provenance
 
 The local archive contains the pinned Moonlight Embedded engine and its submodules, the Moonlight TSP-derived adapter, the mDNS implementation, the Apostrophe-based frontend, FFmpeg 6.1.6 shared libraries, and the dependencies exported from the ARM64 build image. It carries the upstream licenses, Ubuntu package notices, and the build package manifest. The archive uses the installed NextUI SDL libraries, shader and display stack, and ALSA runtime. The locally extracted TrimUI binaries and NextUI firmware assets stay outside the archive.
