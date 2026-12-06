@@ -75,6 +75,8 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Test audio and video sync through a live Wi-Fi dropout and recovery. The stream recovered in sync in the reported run. [Live and bench results](BENCHMARKS.md#sdl-audio-playback-queue-recovery)
 - [x] Integrate lid detection and handoff to the installed NextUI suspend helper after stream teardown. [Lid behavior](UI.md#lid-close-during-streaming)
 - [x] Verify a physical lid close, wake to the app list, and a fresh stream after wake with regular input scheduling. The handheld suspended and resumed, Windows cleared the original Desktop session, and picture, sound, and controls worked after reconnecting. [Live lid and wake results](BENCHMARKS.md#rg34xx-sp-lid-close-and-wake)
+- [x] Verify the automatic retry screen after waking from Steam Big Picture. Apps reopened and a fresh stream worked. [Big Picture lid and wake results](BENCHMARKS.md#rg34xx-sp-lid-close-and-wake)
+- [ ] Repeat a Wi-Fi dropout long enough to end an established stream and verify that Apps reopens when coverage returns. [Disconnect behavior](UI.md#nextui-interface)
 - [x] Run the input-before-render comparison in reverse order. Dispatch p95 improved by 31.23 ms with similar pacing during the taps. [Benchmark results](BENCHMARKS.md#input-before-render-comparison)
 - [x] Compare sustained gameplay with both input modes and install the per-PC opt-in. The tester preferred input-before-render. Windows virtual display recovery occurred in both modes. [Gameplay follow-up](BENCHMARKS.md#sustained-gameplay-follow-up)
 - [x] Recover Cedar resources after three forced decoder exits and verify a fresh decode on the same handheld. [Abrupt exit results](BENCHMARKS.md#cedar-abrupt-process-exit)

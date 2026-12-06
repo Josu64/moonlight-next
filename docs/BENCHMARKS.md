@@ -328,6 +328,8 @@ On December 3, 2026, Moonlight Preview 0.0.10 ran on NextUI `NextUI-20261013-0` 
 
 The tester confirmed picture, sound, and controls after reconnecting. The fresh session logged zero renderer, audio decode, or audio queue errors, then ended cleanly with the disconnect chord. USB ADB required a restart after resume on this unit. Filtered evidence is under the ignored `build/phase6/lid-check/` directory.
 
+On December 5, 2026, Moonlight Next `784b221` on the same RG34XX-SP and NextUI `39a06de` was tested with Steam Big Picture. **Terminate on pause** was enabled for that app in Vibepollo. With USB ADB attached, the engine logged the lid close and exited with status 21. The kernel log recorded a suspend entry and exit 11.64 seconds apart, and the NextUI helper returned successfully. The tester saw the retry screen on wake, then Apps reopened automatically. He selected Big Picture again and confirmed the stream worked. The logs record frontend restart and a fresh engine connection after selection. Raw capture is under ignored `build/host-shutdown/capture-folcrpnl/`.
+
 ## First Desktop stream on the RG34XX-SP
 
 December 2, 2026, over the handheld's Wi-Fi. Moonlight Embedded 2.7.1 used FFmpeg 6.1.6 H.264 software decoding and NextUI's Mali/OpenGL ES 2 SDL renderer. The client requested 720 × 480, 60 FPS, and 8 Mbps. The decoded frames were 720 × 480, 8-bit 4:2:0. The Windows virtual-display mode still needs verification.
