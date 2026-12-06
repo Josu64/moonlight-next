@@ -17,7 +17,8 @@ extern char **environ;
 
 enum {
     APP_LIMIT = 128, HOST_UNPAIRED = 3,
-    SESSION_END_FAILED = 20, SESSION_LID_CLOSED = 21, SESSION_LID_END_FAILED = 22
+    SESSION_END_FAILED = 20, SESSION_LID_CLOSED = 21, SESSION_LID_END_FAILED = 22,
+    SESSION_CONNECTION_ENDED = 23
 };
 
 struct app_catalog {
@@ -29,6 +30,9 @@ struct app_catalog {
 static const char engine[] = "./engine.sh";
 static const char product_name[] = "Moonlight Next";
 static const char connecting_to_pc[] = "Connecting to PC";
+static const char reconnecting_to_pc[] = "Reconnecting to PC";
+
+static bool connect_to_pc(struct app_catalog *catalog, const char *heading);
 
 static bool is_rg34xxsp(void)
 {
@@ -201,17 +205,6 @@ static int quick_host_status(void *userdata)
     return request_host_status(userdata, "3");
 }
 
-static bool apps_host_available(struct moonlight_host *host, const char *message)
-{
-    ap_process_opts checking = { .message = message };
-    int status = ap_process_message(&checking, quick_host_status, host);
-    if (status == 0)
-        return true;
-    show_message(status == HOST_UNPAIRED ? "Pair this PC again to stream."
-                                         : "PC is unavailable. Check that it's on and connected.");
-    return false;
-}
-
 static int read_playback_gain(FILE *output, void *userdata)
 {
     char line[8], end;
@@ -304,16 +297,19 @@ static int suspend_for_lid(void)
     return status;
 }
 
+static int find_app(const struct app_catalog *catalog, const char *title)
+{
+    for (int i = 0; i < catalog->count; ++i) {
+        if (strcmp(catalog->titles[i], title) == 0)
+            return i;
+    }
+    return -1;
+}
+
 static int choose_app(ap_config *config, struct app_catalog *catalog, bool preview)
 {
     ap_list_item items[APP_LIMIT] = {0};
-    int selected = 0;
-    for (int i = 0; i < catalog->count; ++i) {
-        items[i].label = catalog->titles[i];
-        if (strcmp(items[i].label, "Desktop") == 0)
-            selected = i;
-    }
-
+    int selected = find_app(catalog, "Desktop");
     ap_status_bar_opts status = { .show_battery = true, .show_wifi = true };
     ap_footer_item footer[] = {
         { .button = AP_BTN_B, .label = "BACK" },
@@ -325,7 +321,10 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
     options.footer_count = SDL_arraysize(footer);
     options.help_text = "Tap M during a stream for controls or to end the session.";
     while (true) {
-        options.initial_index = selected;
+        for (int i = 0; i < catalog->count; ++i)
+            items[i].label = catalog->titles[i];
+        options.item_count = catalog->count;
+        options.initial_index = selected >= 0 ? selected : 0;
         ap_list_result choice;
         if (ap_list(&options, &choice) != AP_OK || choice.selected_index < 0 ||
             choice.selected_index >= catalog->count)
@@ -334,29 +333,43 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
         options.visible_start_index = choice.visible_start_index;
         if (preview)
             continue;
-        if (!apps_host_available(catalog->host, connecting_to_pc))
-            return 0;
 
-        export_stream_theme();
-        ap_quit();
-        int result = stream_app(catalog->host, catalog->titles[selected]);
-        bool lid_closed = result == SESSION_LID_CLOSED || result == SESSION_LID_END_FAILED;
-        int sleep_status = lid_closed ? suspend_for_lid() : 0;
-        if (!start_ui(config))
-            return -1;
-        if (sleep_status != 0)
-            show_message("Stream closed. The handheld couldn't suspend.");
-        if (!apps_host_available(catalog->host, "Checking PC"))
-            return 0;
-        if (lid_closed) {
-            if (result == SESSION_LID_END_FAILED)
-                show_message("The PC did not confirm that the Desktop session ended.");
-            continue;
+        ap_process_opts checking = { .message = connecting_to_pc };
+        const char *heading = reconnecting_to_pc;
+        int result = 0;
+        if (ap_process_message(&checking, quick_host_status, catalog->host) == 0) {
+            export_stream_theme();
+            ap_quit();
+            result = stream_app(catalog->host, catalog->titles[selected]);
+            bool lid_closed = result == SESSION_LID_CLOSED || result == SESSION_LID_END_FAILED;
+            int sleep_status = lid_closed ? suspend_for_lid() : 0;
+            if (!start_ui(config))
+                return -1;
+            if (sleep_status != 0)
+                show_message("Stream closed. The handheld couldn't suspend.");
+
+            if (result == SESSION_CONNECTION_ENDED || result < 0)
+                heading = "Stream disconnected";
+            else if (!lid_closed && result != 0 && result != SESSION_END_FAILED)
+                heading = "Couldn't start stream";
+            else if (!lid_closed)
+                heading = "Checking PC";
         }
+
+        struct app_catalog refreshed = { .host = catalog->host };
+        if (!connect_to_pc(&refreshed, heading))
+            return 0;
+        int refreshed_index = find_app(&refreshed, catalog->titles[selected]);
+        if (refreshed_index != selected)
+            options.visible_start_index = 0;
+        selected = refreshed_index >= 0 ? refreshed_index : find_app(&refreshed, "Desktop");
+        free_catalog(catalog);
+        *catalog = refreshed;
+
         if (result == SESSION_END_FAILED)
-            show_message("Disconnected. The PC did not confirm that the session ended.");
-        else if (result != 0)
-            show_message("The stream ended with an error. Check the host and try again.");
+            show_message("The PC did not confirm that the session ended.");
+        else if (result == SESSION_LID_END_FAILED)
+            show_message("The PC did not confirm that the Desktop session ended.");
     }
 }
 
@@ -392,7 +405,7 @@ static bool pairing_pin(char pin[5])
     return read;
 }
 
-static int start_pairing(struct moonlight_host *host, char pin[5], pid_t *child)
+static int spawn_engine_group(char *argv[], FILE *output, pid_t *child)
 {
     posix_spawnattr_t attributes;
     posix_spawn_file_actions_t actions;
@@ -408,15 +421,16 @@ static int start_pairing(struct moonlight_host *host, char pin[5], pid_t *child)
     result = posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP);
     if (result == 0)
         result = posix_spawnattr_setpgroup(&attributes, 0);
-    if (result == 0)
+    if (result == 0 && !output)
         result = posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
-
-    if (result == 0) {
-        char port[6];
-        snprintf(port, sizeof(port), "%u", host->port);
-        char *argv[] = { (char *)engine, "pair", host->address, port, pin, NULL };
-        result = posix_spawn(child, engine, &actions, &attributes, argv, environ);
+    if (result == 0 && output) {
+        int fd = fileno(output);
+        result = posix_spawn_file_actions_adddup2(&actions, fd, STDOUT_FILENO);
+        if (result == 0 && fd != STDOUT_FILENO)
+            result = posix_spawn_file_actions_addclose(&actions, fd);
     }
+    if (result == 0)
+        result = posix_spawn(child, engine, &actions, &attributes, argv, environ);
     posix_spawn_file_actions_destroy(&actions);
     posix_spawnattr_destroy(&attributes);
     return result;
@@ -442,8 +456,11 @@ static int pair_host(struct moonlight_host *host)
     if (!pairing_pin(pin))
         return AP_ERROR;
 
+    char port[6];
+    snprintf(port, sizeof(port), "%u", host->port);
+    char *argv[] = { (char *)engine, "pair", host->address, port, pin, NULL };
     pid_t child;
-    int error = start_pairing(host, pin, &child);
+    int error = spawn_engine_group(argv, NULL, &child);
     if (error != 0) {
         fprintf(stderr, "Could not start pairing: %s\n", strerror(error));
         return AP_ERROR;
@@ -480,6 +497,121 @@ static int pair_host(struct moonlight_host *host)
         ap_draw_footer(&footer, 1);
         ap_request_frame_in(100);
         ap_present();
+    }
+}
+
+static bool pair_saved_pc(struct moonlight_host *host)
+{
+    ap_footer_item footer[] = {
+        { .button = AP_BTN_B, .label = "BACK TO PCS" },
+        { .button = AP_BTN_A, .label = "PAIR PC", .is_confirm = true },
+    };
+    ap_message_opts message = {
+        .message = "Pair this PC again to stream.",
+        .footer = footer,
+        .footer_count = SDL_arraysize(footer),
+    };
+    ap_confirm_result choice;
+    if (ap_confirmation(&message, &choice) != AP_OK || !choice.confirmed)
+        return false;
+    int result = pair_host(host);
+    if (result != AP_OK && result != AP_CANCELLED)
+        show_message("Pairing failed or timed out. Check the PC and try again.");
+    return result == AP_OK;
+}
+
+static void draw_pc_connection(const char *heading, const char *message, bool can_retry)
+{
+    const int margin = AP_S(40);
+    const int width = ap_get_screen_width() - 2 * margin;
+    const int center = ap_get_screen_height() / 2;
+    ap_theme *theme = ap_get_theme();
+    ap_footer_item footer[] = {
+        { .button = AP_BTN_B, .label = "BACK TO PCS" },
+        { .button = AP_BTN_A, .label = "RETRY NOW", .is_confirm = true },
+    };
+
+    ap_draw_background();
+    ap_draw_text_wrapped(ap_get_font(AP_FONT_LARGE), heading, margin, center - AP_S(55),
+                         width, theme->text, AP_ALIGN_CENTER);
+    ap_draw_text_wrapped(ap_get_font(AP_FONT_MEDIUM), message, margin, center,
+                         width, theme->hint, AP_ALIGN_CENTER);
+    ap_draw_footer(footer, can_retry ? SDL_arraysize(footer) : 1);
+    ap_request_frame_in(100);
+    ap_present();
+}
+
+static bool connect_to_pc(struct app_catalog *catalog, const char *heading)
+{
+    struct moonlight_host *host = catalog->host;
+    char port[6];
+    snprintf(port, sizeof(port), "%u", host->port);
+    char *argv[] = { (char *)engine, "list", host->address, port, NULL };
+
+    char waiting[sizeof(host->label) + 24];
+    snprintf(waiting, sizeof(waiting), "Waiting for %s…", host->label);
+    Uint32 retry_at = SDL_GetTicks();
+    Uint32 retry_delay = 0;
+    FILE *output = NULL;
+    pid_t child = 0;
+
+    while (true) {
+        ap_input_event event;
+        while (ap_poll_input(&event)) {
+            if (!event.pressed)
+                continue;
+            if (event.button == AP_BTN_B) {
+                if (child) {
+                    kill(-child, SIGKILL);
+                    wait_for_child(child);
+                    fclose(output);
+                }
+                return false;
+            }
+            if (event.button == AP_BTN_A && !child)
+                retry_at = SDL_GetTicks();
+        }
+
+        if (child) {
+            int status;
+            pid_t finished = waitpid(child, &status, WNOHANG);
+            if (finished != 0 && !(finished < 0 && errno == EINTR)) {
+                child = 0;
+                int result = finished > 0 && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+                if (result == 0) {
+                    bool loaded = fseek(output, 0, SEEK_SET) == 0 && read_catalog(output, catalog) == 0;
+                    fclose(output);
+                    if (loaded && catalog->count > 0)
+                        return true;
+                    free_catalog(catalog);
+                    show_message(loaded ? "The PC returned no apps." : "Couldn't read the PC's app list.");
+                    return false;
+                }
+
+                fclose(output);
+                if (result == HOST_UNPAIRED) {
+                    if (!pair_saved_pc(host))
+                        return false;
+                    retry_at = SDL_GetTicks();
+                } else {
+                    retry_delay = retry_delay ? SDL_min(2 * retry_delay, 5000) : 1000;
+                    retry_at = SDL_GetTicks() + retry_delay;
+                }
+            }
+        }
+        if (!child && SDL_TICKS_PASSED(SDL_GetTicks(), retry_at)) {
+            // A temporary file lets the engine write the catalog without blocking the UI on a pipe.
+            output = tmpfile();
+            int error = output ? spawn_engine_group(argv, output, &child) : errno;
+            if (error != 0) {
+                if (output)
+                    fclose(output);
+                fprintf(stderr, "Could not start the PC connection check: %s\n", strerror(error));
+                show_message("Couldn't start the connection check.");
+                return false;
+            }
+        }
+        draw_pc_connection(heading, retry_delay ? waiting : host->label, !child);
     }
 }
 
@@ -560,23 +692,17 @@ static int add_pc(const char *path, struct host_list *saved, bool preview)
 static int show_apps(ap_config *config, struct moonlight_host *host, bool preview)
 {
     struct app_catalog catalog = {.host = host};
-    int loaded;
     if (preview) {
-        loaded = append_title(&catalog, "Steam Big Picture");
-        if (loaded == 0)
-            loaded = append_title(&catalog, "Desktop");
-    } else {
-        ap_process_opts loading = { .message = connecting_to_pc };
-        loaded = ap_process_message(&loading, load_catalog, &catalog);
+        if (append_title(&catalog, "Steam Big Picture") != 0 || append_title(&catalog, "Desktop") != 0) {
+            free_catalog(&catalog);
+            show_message("Couldn't load the sample apps.");
+            return 0;
+        }
+    } else if (!connect_to_pc(&catalog, connecting_to_pc)) {
+        return 0;
     }
 
-    int result = 0;
-    if (loaded != 0)
-        show_message("Couldn't load apps. Check that the PC is online and paired.");
-    else if (catalog.count == 0)
-        show_message("The PC returned no apps.");
-    else
-        result = choose_app(config, &catalog, preview);
+    int result = choose_app(config, &catalog, preview);
     free_catalog(&catalog);
     return result;
 }

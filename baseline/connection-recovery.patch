@@ -1,0 +1,196 @@
+diff --git a/libgamestream/client.c b/libgamestream/client.c
+index 14991e2..aec8758 100644
+--- a/libgamestream/client.c
++++ b/libgamestream/client.c
+@@ -192,2 +192,4 @@ static int load_serverinfo(PSERVER_DATA server, bool https) {
+   if (request_serverinfo(server, https, data, 0) != GS_OK) {
++    if (https && data->status_code == 401)
++      server->pairing_required = true;
+     ret = GS_IO_ERROR;
+@@ -196,3 +198,6 @@ static int load_serverinfo(PSERVER_DATA server, bool https) {
+
+-  if (xml_status(data->memory, data->size) == GS_ERROR) {
++  int status;
++  if (xml_status_with_code(data->memory, data->size, &status) == GS_ERROR) {
++    if (https && status == 401)
++      server->pairing_required = true;
+     ret = GS_ERROR;
+@@ -237,2 +242,4 @@ static int load_serverinfo(PSERVER_DATA server, bool https) {
+   server->paired = pairedText != NULL && strcmp(pairedText, "1") == 0;
++  if (https)
++    server->pairing_required = !server->paired;
+   server->currentGame = currentGameText == NULL ? 0 : atoi(currentGameText);
+@@ -276,2 +283,4 @@ static int load_server_status(PSERVER_DATA server) {
+   int i;
++  // A plaintext fallback may report unpaired even when the HTTPS listener is down.
++  server->pairing_required = false;
+
+diff --git a/libgamestream/client.h b/libgamestream/client.h
+index 598ea97..cc9e530 100644
+--- a/libgamestream/client.h
++++ b/libgamestream/client.h
+@@ -33,2 +33,3 @@ typedef struct _SERVER_DATA {
+   bool paired;
++  bool pairing_required;
+   bool unsupported;
+diff --git a/libgamestream/http.c b/libgamestream/http.c
+index 1415f89..5241a2a 100644
+--- a/libgamestream/http.c
++++ b/libgamestream/http.c
+@@ -77,2 +77,3 @@ int http_request(char* url, PHTTP_DATA data) {
+ int http_request_with_timeout(char* url, PHTTP_DATA data, long timeout_ms) {
++  data->status_code = 0;
+   CURLcode res = curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, timeout_ms);
+@@ -101,2 +102,3 @@ int http_request_with_timeout(char* url, PHTTP_DATA data, long timeout_ms) {
+   res = curl_easy_perform(curl);
++  curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &data->status_code);
+
+diff --git a/libgamestream/http.h b/libgamestream/http.h
+index 8b33294..fa9ddca 100644
+--- a/libgamestream/http.h
++++ b/libgamestream/http.h
+@@ -29,2 +29,3 @@ typedef struct _HTTP_DATA {
+   size_t size;
++  long status_code;
+ } HTTP_DATA, *PHTTP_DATA;
+diff --git a/libgamestream/xml.c b/libgamestream/xml.c
+index dd8a0b2..53fc93c 100644
+--- a/libgamestream/xml.c
++++ b/libgamestream/xml.c
+@@ -211,5 +211,10 @@ int xml_modelist(char* data, size_t len, PDISPLAY_MODE *mode_list) {
+ int xml_status(char* data, size_t len) {
+-  int status = 0;
++  int status;
++  return xml_status_with_code(data, len, &status);
++}
++
++int xml_status_with_code(char* data, size_t len, int* status) {
++  *status = 0;
+   XML_Parser parser = XML_ParserCreate("UTF-8");
+-  XML_SetUserData(parser, &status);
++  XML_SetUserData(parser, status);
+   XML_SetElementHandler(parser, _xml_start_status_element, _xml_end_status_element);
+@@ -223,3 +228,3 @@ int xml_status(char* data, size_t len) {
+   XML_ParserFree(parser);
+-  return status == STATUS_OK ? GS_OK : GS_ERROR;
++  return *status == STATUS_OK ? GS_OK : GS_ERROR;
+ }
+diff --git a/libgamestream/xml.h b/libgamestream/xml.h
+index fb19477..4957f03 100644
+--- a/libgamestream/xml.h
++++ b/libgamestream/xml.h
+@@ -39 +39,2 @@ int xml_modelist(char* data, size_t len, PDISPLAY_MODE *mode_list);
+ int xml_status(char* data, size_t len);
++int xml_status_with_code(char* data, size_t len, int* status);
+diff --git a/src/connection.c b/src/connection.c
+index d495291..1b26288 100644
+--- a/src/connection.c
++++ b/src/connection.c
+@@ -26,3 +26,3 @@
+ #ifdef HAVE_SDL
+-#include <SDL.h>
++#include "sdl.h"
+ #endif
+@@ -59,4 +59,5 @@ static void connection_terminated(int errorCode) {
+   #ifdef HAVE_SDL
+-      SDL_Event event;
+-      event.type = SDL_QUIT;
++      SDL_Event event = {0};
++      event.type = SDL_USEREVENT;
++      event.user.code = SDL_CODE_CONNECTION_ENDED;
+       SDL_PushEvent(&event);
+diff --git a/src/main.c b/src/main.c
+index d90f770..1c9daca 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -57,3 +57,3 @@
+
+-static void applist(PSERVER_DATA server) {
++static int applist(PSERVER_DATA server) {
+   PAPP_LIST list = NULL;
+@@ -61,3 +61,3 @@ static void applist(PSERVER_DATA server) {
+     fprintf(stderr, "Can't get app list\n");
+-    return;
++    return EXIT_FAILURE;
+   }
+@@ -68,2 +68,3 @@ static void applist(PSERVER_DATA server) {
+   }
++  return EXIT_SUCCESS;
+ }
+@@ -86,4 +87,5 @@ static int get_app_id(PSERVER_DATA server, const char *name) {
+
+-// The native frontend uses this exit status to distinguish a failed host cleanup.
+-enum { SESSION_END_FAILED = 20, SESSION_LID_CLOSED = 21, SESSION_LID_END_FAILED = 22 };
++// Exit codes read by the native frontend.
++enum { HOST_UNPAIRED = 3, SESSION_END_FAILED = 20, SESSION_LID_CLOSED = 21,
++       SESSION_LID_END_FAILED = 22, SESSION_CONNECTION_ENDED = 23 };
+
+@@ -200,2 +202,3 @@ static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform syst
+   bool end_session = false, lid_closed = false;
++  int status = EXIT_SUCCESS;
+ #ifdef HAVE_SDL
+@@ -215,2 +218,6 @@ static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform syst
+     lid_closed = reason == SDL_STREAM_LID_CLOSED;
++    if (lid_closed)
++      status = SESSION_LID_CLOSED;
++    else if (reason == SDL_STREAM_CONNECTION_ENDED)
++      status = SESSION_CONNECTION_ENDED;
+     end_session = end_on_disconnect && strcmp(end_on_disconnect, "1") == 0 &&
+@@ -231,3 +238,2 @@ static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform syst
+
+-  int status = lid_closed ? SESSION_LID_CLOSED : EXIT_SUCCESS;
+   if (config->quitappafter) {
+@@ -401,7 +407,14 @@ int main(int argc, char* argv[]) {
+     // The Pak distinguishes a reachable unpaired host from a connection failure.
+-    return server.paired ? EXIT_SUCCESS : 3;
++    return server.paired ? EXIT_SUCCESS : HOST_UNPAIRED;
+   }
+   if (strcmp("list", config.action) == 0) {
+-    pair_check(&server);
+-    applist(&server);
++    if (server.pairing_required) {
++      fprintf(stderr, "You must pair with the PC first\n");
++      return HOST_UNPAIRED;
++    }
++    if (!server.paired) {
++      fprintf(stderr, "Couldn't verify the pairing status over HTTPS\n");
++      return EXIT_FAILURE;
++    }
++    return applist(&server);
+   } else if (strcmp("stream", config.action) == 0) {
+diff --git a/src/sdl.c b/src/sdl.c
+index f3e7f76..1f86077 100644
+--- a/src/sdl.c
++++ b/src/sdl.c
+@@ -250,2 +250,7 @@ static bool service_controller_reader(void) {
+ static bool handle_sdl_event(SDL_Event *event) {
++  if (event->type == SDL_USEREVENT && event->user.code == SDL_CODE_CONNECTION_ENDED) {
++    stream_exit = SDL_STREAM_CONNECTION_ENDED;
++    done = true;
++    return false;
++  }
+   if (event->type == SDL_USEREVENT && event->user.code == SDL_CODE_CONTROLLER) {
+@@ -429,4 +434,10 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
+   sdlinput_release_mouse();
+-  if (lid_fd >= 0)
++  if (lid_fd >= 0) {
++    char state;
++    if (stream_exit == SDL_STREAM_CONNECTION_ENDED && pread(lid_fd, &state, 1, 0) == 1 && state == '0') {
++      stream_exit = SDL_STREAM_LID_CLOSED;
++      printf("Lid closed. Stopping stream for sleep.\n");
++    }
+     close(lid_fd);
++  }
+   Uint64 end_ms = SDL_GetTicks64();
+diff --git a/src/sdl.h b/src/sdl.h
+index 95f6473..a64a33d 100644
+--- a/src/sdl.h
++++ b/src/sdl.h
+@@ -35,2 +35,3 @@
+ #define SDL_CODE_CONTROLLER 1
++#define SDL_CODE_CONNECTION_ENDED 2
+
+@@ -48,2 +49,3 @@ enum sdl_stream_exit {
+   SDL_STREAM_LID_CLOSED,
++  SDL_STREAM_CONNECTION_ENDED,
+ };
