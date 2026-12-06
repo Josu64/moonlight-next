@@ -260,7 +260,7 @@ adb shell 'rm -f /mnt/SDCARD/.userdata/h700/Moonlight/enable-experimental-contro
 
 ### Local install archive
 
-For archive testing, `rtk proxy make frontend-package` builds `build/Moonlight-Next-<version>-h700.tar.gz` and prints its SHA-256. Extract the archive and copy the whole **Moonlight Next.pak** directory into **Tools/h700** on a NextUI card. Open **Tools → Moonlight Next** and use **Add PC** if the card has no saved host. The private 0.1.0 release uses the [USB ADB workflow](#moonlight-next-frontend). [NextUI tool Pak layout](https://github.com/LoveRetro/NextUI/blob/39a06deadfdd2bd08209208ff40752c8e51a449d/PAKS.md)
+For archive testing, `rtk proxy make frontend-package` builds `build/Moonlight-Next-<version>-h700.tar.gz` and prints its SHA-256. Extract the archive and copy the whole **Moonlight Next.pak** directory into **Tools/h700** on a NextUI card. Open **Tools → Moonlight Next** and use **Add PC** if the card has no saved host. Use the [USB ADB workflow](#moonlight-next-frontend) for private installs. [NextUI tool Pak layout](https://github.com/LoveRetro/NextUI/blob/39a06deadfdd2bd08209208ff40752c8e51a449d/PAKS.md)
 
 The archive contains the two ARM64 executables, their bundled shared libraries, the controller database, and license notices. It uses FFmpeg on a clean installation. Local Cedar libraries, installed firmware files, paired hosts, pairing keys, and diagnostics are omitted. Copy the Pak directory as a unit so its executable files and matching libraries stay together.
 

@@ -90,6 +90,7 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Verify right-stick pointer movement and the R1 and R2 click bindings on Windows in 0.0.15. [Live overlay results](HARDWARE.md#live-stream-overlay)
 - [ ] Verify the 0.0.16 menu layout over a live stream and that a single press on **End Session** returns the host to idle.
 - [ ] Verify the **M + Start** Guide shortcut on Windows.
+- [ ] Verify **M + L2** cycles through multiple Windows windows and **M + Select** opens Start during a live stream. The H700 input fixture passed on both controller readers. [Shortcut controls](UI.md#in-stream-menu)
 - [x] Prepare and verify the matching source and notices for a potential public release. [Package provenance](RESEARCH.md#phase-6-package-provenance)
 - [x] Install Moonlight Next 0.1.0 privately over USB ADB and verify startup, preserved pairing and settings, and app listing after upgrading from Preview 0.0.28. [Release handoff](HANDOFF.md#resume-here)
 - [x] Reproduce the last-frame hang with the exit chord during Windows shutdown from Steam Big Picture. The engine waited on the host's HTTPS port after stream teardown. [Live shutdown notes](HARDWARE.md#live-windows-shutdown-from-steam-big-picture)

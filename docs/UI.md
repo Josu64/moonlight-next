@@ -37,6 +37,8 @@ In two follow-up Desktop streams on the same build, the tester set the PC to 4 M
 Tap **M** to open the menu over live video and audio. The menu shows the streamed app title, the handheld battery percentage, and the clock in the NextUI time format. Use the D-pad to move, **A** to select, and **B** to go back. **Continue** returns to the stream. Selecting **End Session** starts closing the session on the PC immediately.
 
 - **M + Start** sends the controller's Guide button to the PC. Hold **M** first.
+- **M + L2** opens the Windows app switcher. Hold **M** and tap **L2** once per window you want to move through. Release **M** to select the highlighted window.
+- **M + Select** taps the Windows key. Hold **M** first with the stream menu closed.
 - **Mouse Mode** shows its current state on the right. Use **Left** or **Right** to change it while the menu is open. Press **A**, **B**, or **M** to return to the stream with that selection. **M + R3** toggles it from the stream. The right stick moves the PC pointer. **R1** clicks left and **R2** clicks right.
 - **Mouse Speed** uses **Left** and **Right** to choose **Slow** (25%), **Medium** (55%), or **Fast** (100% of the original speed). **Medium** is the default. The selected speed is shared by all PCs and saved for future streams.
 - **Keyboard** sends text to the focused field on the PC. It also offers **Shift**, **Space**, **Backspace**, **Enter**, and **Esc**. Enter and Esc send the key and close the overlay.

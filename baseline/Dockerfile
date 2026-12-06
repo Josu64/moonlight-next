@@ -44,7 +44,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 
 COPY stream-overlay.patch stream-overlay.c stream-overlay.h /nextui/
 COPY controller-reader.patch controller-reader.c controller-reader.h /nextui/
-COPY connection-recovery.patch /nextui/
+COPY connection-recovery.patch windows-shortcuts.patch /nextui/
 
 RUN cd /moonlight && git apply /nextui/h700.patch \
     && git apply /nextui/cedar-stream.patch \
@@ -61,6 +61,7 @@ RUN cd /moonlight && git apply /nextui/h700.patch \
     && git apply /nextui/stream-overlay.patch \
     && git apply /nextui/controller-reader.patch \
     && git apply /nextui/connection-recovery.patch \
+    && git apply /nextui/windows-shortcuts.patch \
     && git -C third_party/moonlight-common-c apply /nextui/common-video-stats.patch \
     && cp /cedar/src/cedar.c /cedar/src/cedar.h /cedar/src/cedar_sync.c /cedar/src/cedar_sync.h \
         /cedar/include/cedarc_abi.h /nextui/cedar-client.c /nextui/cedar-client.h src/video/ \

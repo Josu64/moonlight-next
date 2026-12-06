@@ -1,0 +1,136 @@
+diff --git a/src/input/sdl.c b/src/input/sdl.c
+index 57397d9..05a0914 100644
+--- a/src/input/sdl.c
++++ b/src/input/sdl.c
+@@ -52,2 +52,3 @@ typedef struct _GAMEPAD_STATE {
+   bool built_in, menu_held, menu_used, left_click, right_click;
++  bool menu_l2_pending, shortcut_alt_held;
+   SDL_JoystickID sdl_id;
+@@ -441,5 +442,28 @@ static void release_gamepad_mouse(PGAMEPAD_STATE pad) {
+
+-void sdlinput_release_mouse(void) {
+-  for (int i = 0; i < MAX_GAMEPADS; ++i)
++static int send_keyboard_key(SDL_Scancode scancode, char action, char modifiers) {
++  return LiSendKeyboardEvent(0x8000 | vk_for_sdl_scancode(scancode), action, modifiers);
++}
++
++static void release_shortcut_alt(PGAMEPAD_STATE pad) {
++  if (pad->shortcut_alt_held) {
++    send_keyboard_key(SDL_SCANCODE_LALT, KEY_ACTION_UP, 0);
++    pad->shortcut_alt_held = false;
++  }
++}
++
++static void send_alt_tab(PGAMEPAD_STATE pad) {
++  if (!pad->shortcut_alt_held) {
++    if (send_keyboard_key(SDL_SCANCODE_LALT, KEY_ACTION_DOWN, MODIFIER_ALT) != 0)
++      return;
++    pad->shortcut_alt_held = true;
++  }
++  send_keyboard_key(SDL_SCANCODE_TAB, KEY_ACTION_DOWN, MODIFIER_ALT);
++  send_keyboard_key(SDL_SCANCODE_TAB, KEY_ACTION_UP, MODIFIER_ALT);
++}
++
++void sdlinput_release_controls(void) {
++  for (int i = 0; i < MAX_GAMEPADS; ++i) {
++    release_shortcut_alt(&gamepads[i]);
+     release_gamepad_mouse(&gamepads[i]);
++  }
+ }
+@@ -449,2 +473,3 @@ static void remove_gamepad(SDL_JoystickID sdl_id) {
+     if (gamepads[i].initialized && gamepads[i].sdl_id == sdl_id) {
++      release_shortcut_alt(&gamepads[i]);
+       release_gamepad_mouse(&gamepads[i]);
+@@ -501,3 +526,5 @@ enum { STICK_DEAD_ZONE = 5000, TRIGGER_THRESHOLD = 16000, MOUSE_STEP_MS = 12 };
+ static void neutralize_gamepad(PGAMEPAD_STATE pad) {
++  release_shortcut_alt(pad);
+   release_gamepad_mouse(pad);
++  pad->menu_l2_pending = false;
+   pad->suppressed_buttons |= pad->held_buttons;
+@@ -559,2 +586,7 @@ static bool overlay_button(PGAMEPAD_STATE pad, SDL_GameControllerButton button,
+     } else {
++      release_shortcut_alt(pad);
++      if (pad->menu_l2_pending) {
++        pad->menu_l2_pending = false;
++        pad->suppressed_axes |= 1u << SDL_CONTROLLER_AXIS_TRIGGERLEFT;
++      }
+       if (pad->menu_held && !pad->menu_used)
+@@ -571,9 +603,15 @@ static bool overlay_button(PGAMEPAD_STATE pad, SDL_GameControllerButton button,
+   } else if (pad->built_in && pad->menu_held && pressed &&
+-             (button == SDL_CONTROLLER_BUTTON_START || button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)) {
++             (button == SDL_CONTROLLER_BUTTON_START || button == SDL_CONTROLLER_BUTTON_RIGHTSTICK ||
++              (button == SDL_CONTROLLER_BUTTON_BACK && !visible))) {
+     pad->menu_used = true;
+     pad->suppressed_buttons |= mask;
++    release_shortcut_alt(pad);
+     if (button == SDL_CONTROLLER_BUTTON_START)
+       send_guide(pad, true);
+-    else
++    else if (button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)
+       stream_overlay_toggle_mouse();
++    else {
++      send_keyboard_key(SDL_SCANCODE_LGUI, KEY_ACTION_DOWN, MODIFIER_META);
++      send_keyboard_key(SDL_SCANCODE_LGUI, KEY_ACTION_UP, 0);
++    }
+   } else if (visible) {
+@@ -601,2 +639,3 @@ static bool overlay_axis(PGAMEPAD_STATE pad, Uint8 axis, Sint16 value) {
+     return false;
++  Sint16 previous = pad->physical_axes[axis];
+   pad->physical_axes[axis] = value;
+@@ -610,2 +649,21 @@ static bool overlay_axis(PGAMEPAD_STATE pad, Uint8 axis, Sint16 value) {
+     return true;
++
++  if (pad->built_in && pad->menu_held && axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT) {
++    // Claim a fresh L2 press as it leaves the dead zone, even during a gradual pull.
++    if (previous <= STICK_DEAD_ZONE && value > STICK_DEAD_ZONE) {
++      pad->menu_l2_pending = true;
++      pad->menu_used = true;
++    }
++    if (pad->menu_l2_pending) {
++      if (value <= STICK_DEAD_ZONE) {
++        pad->menu_l2_pending = false;
++      } else if (value >= TRIGGER_THRESHOLD) {
++        pad->menu_l2_pending = false;
++        pad->suppressed_axes |= mask;
++        send_alt_tab(pad);
++      }
++      return true;
++    }
++  }
++
+   if (!pad->built_in || !stream_overlay_mouse_mode())
+@@ -894,5 +952,3 @@ static int handle_sdl_input(SDL_Window* window, SDL_Event* event) {
+   case SDL_KEYDOWN:
+-  case SDL_KEYUP:
+-    button = vk_for_sdl_scancode(event->key.keysym.scancode);
+-
++  case SDL_KEYUP: {
+     int modifiers = 0;
+@@ -911,3 +967,4 @@ static int handle_sdl_input(SDL_Window* window, SDL_Event* event) {
+
+-    LiSendKeyboardEvent(0x80 << 8 | button, event->type==SDL_KEYDOWN?KEY_ACTION_DOWN:KEY_ACTION_UP, modifiers);
++    send_keyboard_key(event->key.keysym.scancode,
++                      event->type == SDL_KEYDOWN ? KEY_ACTION_DOWN : KEY_ACTION_UP, modifiers);
+
+@@ -921,2 +978,3 @@ static int handle_sdl_input(SDL_Window* window, SDL_Event* event) {
+     break;
++  }
+   case SDL_FINGERDOWN:
+diff --git a/src/input/sdl.h b/src/input/sdl.h
+index de5b38e..393a032 100644
+--- a/src/input/sdl.h
++++ b/src/input/sdl.h
+@@ -28,3 +28,3 @@ int sdlinput_handle_event(SDL_Window* window, SDL_Event* event);
+ Uint64 sdlinput_update_mouse(Uint64 now);
+-void sdlinput_release_mouse(void);
++void sdlinput_release_controls(void);
+ void sdlinput_start_reader(void);
+diff --git a/src/sdl.c b/src/sdl.c
+index 1f86077..1b53d37 100644
+--- a/src/sdl.c
++++ b/src/sdl.c
+@@ -433,3 +433,3 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
+   stream_overlay_save_mouse_speed(stream_overlay_take_mouse_speed());
+-  sdlinput_release_mouse();
++  sdlinput_release_controls();
+   if (lid_fd >= 0) {

@@ -8,7 +8,7 @@ Moonlight Next streams at 720 × 480 using Cedar H.264 decode when the local run
 
 On the handheld, open **Tools → Moonlight Next**. Choose a saved PC or use **Add PC** to find one and pair it. Highlight a PC and press **X** for its streaming settings. During a stream, tap **M** to open the menu over live video. Choose **End Session** to end the session on the PC and return to the app list. Use **B** to go back or leave the Pak.
 
-Version 0.1.0 is a private release installed over USB ADB. The [build notes](docs/BUILD.md#moonlight-next-frontend) cover fresh installs, upgrades from Moonlight Preview, and the macOS UI preview.
+The current private build is 0.1.3. The [build notes](docs/BUILD.md#moonlight-next-frontend) cover USB ADB installation, upgrades from Moonlight Preview, and the macOS UI preview.
 
 ### Experimental dedicated controller reader
 
