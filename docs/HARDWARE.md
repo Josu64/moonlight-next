@@ -84,6 +84,8 @@ On December 4, 2026, the 0.0.27 USB-staged check on NextUI `39a06de` used the pa
 
 On December 5, 2026, an on-device 0.1.3 fixture exercised the M-button keyboard shortcuts on NextUI `39a06de`. It fed simulated SDL and evdev events into the patched Moonlight Embedded `33142e5` handlers and recorded keyboard and gamepad submissions. Both paths produced one Tab pair per L2 press, released Alt with M or during input cleanup, and sent one Windows-key tap for **M + Select**. The fixture also verified ordinary L2 and Select input and the existing Guide chord. The log is under ignored `build/windows-shortcuts/`.
 
+The live Moonlight Next 0.1.3 test used the same RG34XX-SP firmware with the dedicated evdev reader and a 720 × 480 stream. The tester confirmed that **M + Select** opened Windows Start and that holding **M** through two **L2** taps moved through the switcher and selected the highlighted window on release. The handheld log confirms the reader and stream configuration. The Windows UI results are from the tester's observation. The capture is under ignored `build/host-shutdown/capture-wdq9ztvh/`.
+
 ## NextUI paths
 
 - ADB sees `/mnt/SDCARD` as a symlink to `/mnt/sdcard`, mounted from this unit's firmware data partition. The streaming Pak installs at `/mnt/SDCARD/Tools/h700/Moonlight Next.pak`. `Moonlight.pak` is the Phase 1 smoke test.
