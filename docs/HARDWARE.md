@@ -62,6 +62,10 @@ The repeat on December 5 used the same streaming engine and settings with the re
 
 The post-fix pass repeated the shutdown and chord on the same firmware and profile using Moonlight Next 0.1.0 with the bounded GameStream library (SHA-256 `29320a2f3602982e43f563aa4907c48cc1e105c57c937ee511015a1d5e141a17`). ADB sampled sockets about every 250 ms. The first sample showing the engine's connection to HTTPS port 47984 in `SYN_SENT` and the first sample after engine exit were 3.06 seconds apart, using the handheld's uptime. The engine reported failed host cleanup and exited with status 20. The tester saw **Checking PC** and then **PC is unavailable**. He confirmed the handheld returned to the saved PC list, and a framebuffer read confirmed the screen. The capture is under ignored `build/host-shutdown/capture-63_p6t19/`.
 
+### Live Wi-Fi dropout and recovery
+
+The December 5 Wi-Fi dropout on Moonlight Next `35bfadd` returned from the engine to Moonlight's retry screen. When Wi-Fi was back in range, the handheld reached the host over WLAN while its paired app-list request timed out. Recovery after the host restart was checked separately. [Live Wi-Fi recovery results](BENCHMARKS.md#wi-fi-dropout-and-app-list-recovery)
+
 ### Live stream overlay
 
 On December 4, 2026, a USB ADB probe opened the built-in `ANBERNIC-keys` controller on NextUI `NextUI-20261013-0` (`39a06de`). The installed SDL 2.28.5 mapping exposed Guide as button 8, Start as button 7, R3 as button 10, and the right trigger as an axis. A separate on-device test used the patched Moonlight Embedded `33142e5` overlay and input code with a software renderer and simulated controller and host input. It verified compositing over changing frames, suppressing menu and chord input, mouse routing, keyboard events, and the explicit end-session action.

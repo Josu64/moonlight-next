@@ -330,6 +330,12 @@ The tester confirmed picture, sound, and controls after reconnecting. The fresh 
 
 On December 5, 2026, Moonlight Next `784b221` on the same RG34XX-SP and NextUI `39a06de` was tested with Steam Big Picture. **Terminate on pause** was enabled for that app in Vibepollo. With USB ADB attached, the engine logged the lid close and exited with status 21. The kernel log recorded a suspend entry and exit 11.64 seconds apart, and the NextUI helper returned successfully. The tester saw the retry screen on wake, then Apps reopened automatically. He selected Big Picture again and confirmed the stream worked. The logs record frontend restart and a fresh engine connection after selection. Raw capture is under ignored `build/host-shutdown/capture-folcrpnl/`.
 
+## Wi-Fi dropout and app-list recovery
+
+On December 5, 2026, Moonlight Next `35bfadd` ran on an RG34XX-SP with NextUI `39a06de` and Vibepollo 2.18.9 (`c286d08`). The established Steam Big Picture session requested 720 × 480 at 60 FPS and 12 Mbps. The handheld left Wi-Fi coverage with USB unplugged. The saved engine log reported an ENet error, exited with status 23, and showed the frontend reopen. Vibepollo logged a ping timeout, closed Big Picture with **Terminate on pause**, and dispatched display restoration. The tester saw the recovery screen after returning to coverage.
+
+After USB ADB was restored, the handheld could ping the PC and the Mac could reach Vibepollo's web UI and plain GameStream endpoint. The paired app-list check on the handheld timed out with zero apps. The Mac established TCP to the paired GameStream port in about 25 ms, then timed out during TLS. The tester reopened Moonlight and selected the saved PC after restarting ADB. With that recovery screen waiting, Vibepollo was restarted. The tester saw Apps open without further input, and a fresh paired check retrieved four apps. Raw captures are under ignored `build/host-shutdown/capture-3gwisx2e/` and `build/host-shutdown/capture-t5lz42di/`.
+
 ## First Desktop stream on the RG34XX-SP
 
 December 2, 2026, over the handheld's Wi-Fi. Moonlight Embedded 2.7.1 used FFmpeg 6.1.6 H.264 software decoding and NextUI's Mali/OpenGL ES 2 SDL renderer. The client requested 720 × 480, 60 FPS, and 8 Mbps. The decoded frames were 720 × 480, 8-bit 4:2:0. The Windows virtual-display mode still needs verification.

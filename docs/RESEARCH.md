@@ -62,6 +62,8 @@ The fix limits each of these two HTTP transfers to three seconds. A loopback TLS
 
 The frontend can retry app listing after a stream drop, lid wake, or a failed connection from the saved PC list. The app-list command reports a pairing failure when HTTPS returns an authorization error or confirms an unpaired client. A plaintext fallback alone cannot establish pairing status. The ARM64 loopback fixture verified distinct exit codes for HTTPS transport failure, HTTP or XML 401, and a reachable app list. The live Big Picture lid test verified recovery after the NextUI helper restarted Wi-Fi. [Engine changes](../baseline/connection-recovery.patch) · [Lid and wake results](BENCHMARKS.md#rg34xx-sp-lid-close-and-wake)
 
+The live Wi-Fi dropout reproduced an independent TLS stall on the host's paired GameStream port, even after the handheld regained LAN reachability and Vibepollo closed Big Picture. Restarting Vibepollo restored the paired app-list response, and the handheld advanced from waiting to Apps. The trigger inside the host is still unknown. [Live Wi-Fi recovery results](BENCHMARKS.md#wi-fi-dropout-and-app-list-recovery)
+
 ## Phase 6 package provenance
 
 The local archive contains the pinned Moonlight Embedded engine and its submodules, the Moonlight TSP-derived adapter, the mDNS implementation, the Apostrophe-based frontend, FFmpeg 6.1.6 shared libraries, and the dependencies exported from the ARM64 build image. It carries the upstream licenses, Ubuntu package notices, and the build package manifest. The archive uses the installed NextUI SDL libraries, shader and display stack, and ALSA runtime. The locally extracted TrimUI binaries and NextUI firmware assets stay outside the archive.
