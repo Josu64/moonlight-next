@@ -503,7 +503,7 @@ static int pair_host(struct moonlight_host *host)
 static bool pair_saved_pc(struct moonlight_host *host)
 {
     ap_footer_item footer[] = {
-        { .button = AP_BTN_B, .label = "BACK TO PCS" },
+        { .button = AP_BTN_B, .label = "BACK" },
         { .button = AP_BTN_A, .label = "PAIR PC", .is_confirm = true },
     };
     ap_message_opts message = {
@@ -520,23 +520,29 @@ static bool pair_saved_pc(struct moonlight_host *host)
     return result == AP_OK;
 }
 
-static void draw_pc_connection(const char *heading, const char *message, bool can_retry)
+static void draw_pc_connection(const char *heading, const char *message)
 {
     const int margin = AP_S(40);
-    const int width = ap_get_screen_width() - 2 * margin;
+    const int screen_width = ap_get_screen_width();
+    const int width = screen_width - 2 * margin;
     const int center = ap_get_screen_height() / 2;
     ap_theme *theme = ap_get_theme();
-    ap_footer_item footer[] = {
-        { .button = AP_BTN_B, .label = "BACK TO PCS" },
-        { .button = AP_BTN_A, .label = "RETRY NOW", .is_confirm = true },
-    };
+    ap_footer_item footer = { .button = AP_BTN_B, .label = "BACK" };
 
     ap_draw_background();
     ap_draw_text_wrapped(ap_get_font(AP_FONT_LARGE), heading, margin, center - AP_S(55),
                          width, theme->text, AP_ALIGN_CENTER);
-    ap_draw_text_wrapped(ap_get_font(AP_FONT_MEDIUM), message, margin, center,
-                         width, theme->hint, AP_ALIGN_CENTER);
-    ap_draw_footer(footer, can_retry ? SDL_arraysize(footer) : 1);
+    int message_height = ap_draw_text_wrapped(ap_get_font(AP_FONT_MEDIUM), message, margin,
+                                              center, width, theme->hint, AP_ALIGN_CENTER);
+    int active_dot = (SDL_GetTicks() / 200) % 3;
+    ap_color inactive_dot = theme->text;
+    inactive_dot.a /= 3;
+    for (int dot = 0; dot < 3; ++dot) {
+        int x = screen_width / 2 + (dot - 1) * AP_S(18);
+        ap_draw_circle(x, center + message_height + AP_S(26), AP_S(6),
+                       dot == active_dot ? theme->text : inactive_dot);
+    }
+    ap_draw_footer(&footer, 1);
     ap_request_frame_in(100);
     ap_present();
 }
@@ -558,9 +564,7 @@ static bool connect_to_pc(struct app_catalog *catalog, const char *heading)
     while (true) {
         ap_input_event event;
         while (ap_poll_input(&event)) {
-            if (!event.pressed)
-                continue;
-            if (event.button == AP_BTN_B) {
+            if (event.pressed && event.button == AP_BTN_B) {
                 if (child) {
                     kill(-child, SIGKILL);
                     wait_for_child(child);
@@ -568,8 +572,6 @@ static bool connect_to_pc(struct app_catalog *catalog, const char *heading)
                 }
                 return false;
             }
-            if (event.button == AP_BTN_A && !child)
-                retry_at = SDL_GetTicks();
         }
 
         if (child) {
@@ -611,7 +613,7 @@ static bool connect_to_pc(struct app_catalog *catalog, const char *heading)
                 return false;
             }
         }
-        draw_pc_connection(heading, retry_delay ? waiting : host->label, !child);
+        draw_pc_connection(heading, retry_delay ? waiting : host->label);
     }
 }
 

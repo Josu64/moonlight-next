@@ -2,7 +2,7 @@
 
 Apostrophe at `5ed3f74abc89c94848afa08b77d416ee544b1571` is the toolkit for Moonlight Next. It uses `nextval.elf`, system fonts, and NextUI settings for theme values, status elements, and button hints. The existing Moonlight Pak informed the host and app screen flow. The frontend uses its own engine adapter and passes host names and app titles as process arguments. [Apostrophe theme implementation](https://github.com/Helaas/Apostrophe/blob/5ed3f74abc89c94848afa08b77d416ee544b1571/include/apostrophe.h), [Existing Moonlight Pak](https://github.com/richieszemeredi/nextui-moonlight-pak/tree/84ead2e0e3d8c663a35701bebdf2d4fdd1ce5a8c), [Shortcuts source](https://github.com/Helaas/nextui-shortcuts-pak/tree/efb711780aa2f6d7dd7113e55b0bae1dc336edd4/src)
 
-The **Moonlight Next** menu shows saved PCs, **Add PC**, and **Settings**. Selecting a PC loads its current app list under **Connecting to PC**, with Desktop focused when available. If the PC is slow to respond, Moonlight keeps trying with a short delay between attempts. Press **A · Retry now** between attempts or **B · Back to PCs** at any time. Moonlight offers pairing when the host confirms it is required.
+The **Moonlight Next** menu shows saved PCs, **Add PC**, and **Settings**. Selecting a PC loads its current app list under **Connecting to PC**, with Desktop focused when available. If the PC is slow to respond, the loading indicator stays active as Moonlight retries. Press **B · Back** at any time to return to the saved PC list. Moonlight offers pairing when the host confirms it is required.
 
 If a stream drops, **Stream disconnected** opens the same recovery screen. Apps reopens when the PC responds and keeps the previous selection if that app is still listed. Select an app to start or resume streaming. Moonlight also checks that the PC is available before starting a stream. The B button backs out through the host list to NextUI.
 
@@ -51,6 +51,6 @@ Moonlight Preview 0.0.6 introduced host termination for Desktop. The H700 event 
 
 ## Lid close during streaming
 
-Moonlight watches the RG34XX-SP lid sensor during a stream. Closing the lid stops the transport and releases the local audio, renderer, and decoder. For Desktop, the engine also requests that the paired host end the session. After the engine exits, the frontend calls the installed NextUI suspend helper if the lid is still closed. On wake **Reconnecting to PC** retries until the app list loads or you press **B · Back to PCs**.
+Moonlight watches the RG34XX-SP lid sensor during a stream. Closing the lid stops the transport and releases the local audio, renderer, and decoder. For Desktop, the engine also requests that the paired host end the session. After the engine exits, the frontend calls the installed NextUI suspend helper if the lid is still closed. On wake **Reconnecting to PC** retries until the app list loads or you press **B · Back**.
 
 The on-device event-loop check detected a simulated lid close during an idle wait. A local frontend check verified that the helper is called for a closed lid and skipped after a quick reopen. In the live test the handheld suspended, woke to the app list, and reconnected with picture, sound, and controller response. [Live lid and wake results](BENCHMARKS.md#rg34xx-sp-lid-close-and-wake)
