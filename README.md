@@ -1,57 +1,42 @@
 # Moonlight Next
 
-A native Moonlight-compatible game-streaming Pak for the Anbernic RG34XX-SP. The initial stream target is 720 × 480 at 60 FPS with H.264 and a Vibepollo-managed virtual display.
+Moonlight Next is a native Moonlight-compatible game-streaming Pak for NextUI on Anbernic H700 handhelds. The current build is **0.2.2**. Development and live streaming tests have focused on the **RG34XX-SP** with **Vibepollo on Windows**.
 
-Moonlight Next streams at 720 × 480 using Cedar H.264 decode when the local runtime is available, with FFmpeg fallback. The native frontend discovers PCs, pairs over the network, and opens the app lists of saved hosts.
+The default stream requests **720 × 480 at 60 FPS**, H.264, and 8 Mbps. The install archive uses FFmpeg. A development install with the local Cedar runtime can use hardware decoding at 720 × 480 and 60 FPS, with FFmpeg fallback. [Hardware and testing notes](docs/HARDWARE.md) · [Build and deployment](docs/BUILD.md)
 
-## Run Moonlight Next
+## Install and pair
 
-On the handheld, open **Tools → Moonlight Next**. Choose a saved PC or use **Add PC** to find one and pair it. Highlight a PC and press **X** for its streaming settings. During a stream, tap **M** to open the menu over live video. Choose **End Session** to end the session on the PC and return to the app list. Use **B** to go back or leave the Pak.
+1. Extract `Moonlight-Next-0.2.2-h700.tar.gz` and copy the entire **Moonlight Next.pak** folder into **Tools/h700/** on your NextUI SD card.
+2. On the handheld, open **Tools → Moonlight Next → Add PC**. Choose your streaming PC on the same network or use **Enter address** to enter its IPv4 address or hostname.
+3. Enter the PIN shown on the handheld in your streaming host’s pairing page. On Vibepollo, use the **PIN** page and enable **Launch applications** for the paired client in **Client Management** if needed.
+4. Select the saved PC and choose an app to start streaming. Press **B** to go back through the menus.
 
-- **M + L2** opens the Windows app switcher. Keep **M** held and tap **L2** to cycle through windows. Release **M** to select the highlighted window.
-- **M + Select** opens Windows Start. Hold **M** first, then tap **Select**.
+To build the archive locally or install over USB ADB, follow the build notes. They also cover upgrading from Moonlight Preview. [Archive build](docs/BUILD.md#local-install-archive) · [USB installs and upgrades](docs/BUILD.md#moonlight-next-frontend)
 
-The current private build is 0.2.2. The [build notes](docs/BUILD.md#moonlight-next-frontend) cover USB ADB installation, upgrades from Moonlight Preview, and the macOS UI preview.
+## In-stream controls
 
-### Experimental dedicated controller reader
+Tap **M** to open or close the menu over live video. Press **A** to select and **B** to go back. To use a chord, close the menu and hold **M** before pressing the second button.
 
-The **Dedicated controller reader** setting appears on the RG34XX-SP by default. To show it on another H700 model, connect the handheld over USB and run this ADB command.
+| Chord | Action |
+| --- | --- |
+| **M + Start** | Sends the controller’s Guide (Xbox) button to the PC. |
+| **M + Select** | Sends the Windows key to open Start. |
+| **M + L2** | Opens the Windows app switcher (Alt+Tab). Keep holding **M**, tap **L2** to cycle through windows, then release **M** to select. |
+| **M + R3** | Toggles Mouse Mode. Press the right stick for **R3**. In Mouse Mode, the right stick moves the pointer, **R1** left-clicks, and **R2** right-clicks. |
 
-```sh
-adb shell 'mkdir -p /mnt/SDCARD/.userdata/h700/Moonlight && touch /mnt/SDCARD/.userdata/h700/Moonlight/enable-experimental-controller-reader'
-```
+The menu also has **Mouse Speed**, an on-screen **Keyboard**, and **Stream Stats**, which shows received FPS, presented FPS, and network round-trip time. Choose **End Session** or press **L1 + R1 + Select + Start** to disconnect and ask the PC to end the session. [In-stream menu details](docs/UI.md#in-stream-menu)
 
-Reopen Moonlight Next and turn **Dedicated controller reader** on in **Settings** or **PC Settings**. The reader requires a matching built-in controller layout and falls back to SDL when the layout is incompatible. The marker survives Pak updates.
+On the RG34XX-SP, closing the lid during a stream disconnects the handheld before NextUI suspends it. Moonlight reconnects to the PC’s app list on wake. [Lid behavior](docs/UI.md#lid-close-during-streaming)
 
-To hide the setting again on that model, run this command and reopen Moonlight Next.
+## Streaming settings
 
-```sh
-adb shell 'rm -f /mnt/SDCARD/.userdata/h700/Moonlight/enable-experimental-controller-reader'
-```
+Open **Settings** from the main menu to set defaults for all PCs. Highlight a saved PC and press **X** to customize it. Select **Default** for any per-PC setting that should follow the global value. Press **Start** to save or **B** to cancel.
 
-See the [build notes](docs/BUILD.md#test-the-dedicated-reader-on-other-h700-models) for the log messages that confirm which reader is active.
+Choose **720 × 480**, **640 × 480**, **768 × 432**, or **1280 × 720**, with **Stretch**, **Fit Width**, or **Fit Height** scaling. You can also tune bitrate, VSync, the decoder, the audio playback period, and input timing. The experimental **Dedicated controller reader** is off by default and appears on the RG34XX-SP. [Streaming settings reference](docs/UI.md#streaming-settings) · [Enable the reader setting on other H700 models](docs/BUILD.md#test-the-dedicated-reader-on-other-h700-models)
 
-## Run the device probe
+## Development
 
-Connect one handheld over a USB data cable, then run:
-
-```sh
-make probe
-```
-
-The probe reads system, display, input, audio, and library metadata and sends the report to standard output. It can find ADB in the standard macOS Android SDK path. See the [build notes](docs/BUILD.md) for alternate ADB paths and report capture.
-
-## Build and deploy the smoke test
-
-```sh
-make doctor
-make smoke
-make deploy
-```
-
-Open **Tools → Moonlight** on the handheld. Run `make logs` to read its launch log.
-
-- [Development plan](DevelopmentPlan.md)
-- [Hardware findings](docs/HARDWARE.md) and [upstream research](docs/RESEARCH.md)
-- [Architecture](docs/ARCHITECTURE.md) and [UI direction](docs/UI.md)
-- [Roadmap](docs/ROADMAP.md) and [benchmark methodology](docs/BENCHMARKS.md)
+- [Build, package, deploy over USB, and run the macOS UI preview](docs/BUILD.md)
+- [Hardware verification](docs/HARDWARE.md) and [benchmarks](docs/BENCHMARKS.md)
+- [Architecture](docs/ARCHITECTURE.md) and [roadmap](docs/ROADMAP.md)
+- [Upstream projects and package notices](docs/RESEARCH.md#phase-6-package-provenance)
