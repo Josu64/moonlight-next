@@ -242,6 +242,8 @@ Use `rtk proxy make frontend-preview` to check the menus with in-memory settings
 3. Use **Restore defaults** in global **Settings** and press **Start**. Verify the factory 8,000 kbps on an inheriting PC and verify that a PC with an explicit bitrate keeps its value.
 4. For a live Desktop pass, compare the engine's `Stream 720 x 480, 60 fps, … kbps` log line with the expected bitrate and confirm the exit status. Follow the [handheld test handshake](../AGENTS.md#hands-on-testing) for each pass.
 
+For a scaling check, start Desktop in the staged Pak with 640 × 480 and **Fit Height** on the RG34XX-SP. Repeat with 768 × 432 and then 1280 × 720 using **Fit Width**. Check the Windows virtual-display mode and the engine's `Stream`, `Decoded video`, and `Video scaling` lines. Open and close the overlay to check that the bars and picture position stay consistent. Record the effective decoder and presented FPS while the host shows continuous motion. Repeat on each target model at its own output size.
+
 ### Test the dedicated reader on other H700 models
 
 The RG34XX-SP shows **Dedicated controller reader** by default. To expose the setting on another H700 model, create the marker under Moonlight's NextUI userdata over USB ADB.

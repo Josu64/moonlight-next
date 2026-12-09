@@ -64,6 +64,10 @@ The frontend can retry app listing after a stream drop, lid wake, or a failed co
 
 The live Wi-Fi dropout reproduced an independent TLS stall on the host's paired GameStream port, even after the handheld regained LAN reachability and Vibepollo closed Big Picture. Restarting Vibepollo restored the paired app-list response, and the handheld advanced from waiting to Apps. The trigger inside the host is still unknown. [Live Wi-Fi recovery results](BENCHMARKS.md#wi-fi-dropout-and-app-list-recovery)
 
+## Stream resolution and display scaling
+
+Moonlight Embedded sends the requested width and height in the GameStream launch or resume mode. The pinned Vibepollo build parses those values and can apply a paired-client display override afterward. The RG34XX-SP offline check verified local presentation. Live tests still need to verify the Windows virtual display, decoded frame size, and sustained frame rate for the new presets. [Moonlight Embedded launch request](https://github.com/moonlight-stream/moonlight-embedded/blob/33142e58ebd576085a076f4ce24881d20b3c4ef5/libgamestream/client.c) · [Vibepollo mode handling](https://github.com/Nonary/Vibepollo/blob/c286d08628ea059d013e94c65869e4260576d2d0/src/nvhttp.cpp#L3041-L3070) · [RG34XX-SP evidence](HARDWARE.md)
+
 ## Phase 6 package provenance
 
 The local archive contains the pinned Moonlight Embedded engine and its submodules, the Moonlight TSP-derived adapter, the mDNS implementation, the Apostrophe-based frontend, FFmpeg 6.1.6 shared libraries, and the dependencies exported from the ARM64 build image. It carries the upstream licenses, Ubuntu package notices, and the build package manifest. The archive uses the installed NextUI SDL libraries, shader and display stack, and ALSA runtime. The locally extracted TrimUI binaries and NextUI firmware assets stay outside the archive.

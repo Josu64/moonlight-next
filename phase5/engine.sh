@@ -47,10 +47,15 @@ case "${1:-}" in
         case "$dedicated_reader" in 0|1) ;; *) exit 2 ;; esac
         controller_layout=${11:-xbox}
         case "$controller_layout" in xbox|nintendo) ;; *) exit 2 ;; esac
+        resolution=${12:-720x480}
+        case "$resolution" in 720x480|640x480|768x432|1280x720) ;; *) exit 2 ;; esac
+        scaling=${13:-stretch}
+        case "$scaling" in stretch|fit-width|fit-height) ;; *) exit 2 ;; esac
         export SDL_RENDER_VSYNC="$6" MOONLIGHT_CEDAR_UPLOAD=planar
         export MOONLIGHT_INPUT_BEFORE_RENDER="$input_before_render"
         export MOONLIGHT_DEDICATED_READER="$dedicated_reader"
         export MOONLIGHT_CONTROLLER_LAYOUT="$controller_layout"
+        export MOONLIGHT_SCALING_MODE="$scaling"
         export MOONLIGHT_END_SESSION_ON_DISCONNECT=1
         export MOONLIGHT_OVERLAY_APP="$4"
         if [ "$7" = auto ] && [ -r cedar/libawh264.so ]; then
@@ -61,7 +66,7 @@ case "${1:-}" in
             export MOONLIGHT_TEST_QUEUED=1
         fi
         exec ./bin/moonlight stream -verbose -platform sdl -codec h264 \
-            -width 720 -height 480 -fps 60 -bitrate "$5" -nosops \
+            -width "${resolution%x*}" -height "${resolution#*x}" -fps 60 -bitrate "$5" -nosops \
             -mapping "$XDG_DATA_DIRS/moonlight/gamecontrollerdb.txt" \
             -keydir "$MOONLIGHT_KEYDIR" -port "$3" -app "$4" "$2"
         ;;

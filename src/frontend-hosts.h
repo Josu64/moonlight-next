@@ -11,6 +11,8 @@ enum {
 
 enum stream_setting {
     STREAM_BITRATE,
+    STREAM_RESOLUTION,
+    STREAM_SCALING,
     STREAM_VSYNC,
     STREAM_DECODER,
     STREAM_NV12_UPLOAD,
@@ -18,6 +20,19 @@ enum stream_setting {
     STREAM_DEDICATED_READER,
     STREAM_CONTROLLER_LAYOUT,
     STREAM_SETTING_COUNT
+};
+
+enum stream_resolution {
+    RESOLUTION_720X480,
+    RESOLUTION_640X480,
+    RESOLUTION_768X432,
+    RESOLUTION_1280X720,
+};
+
+enum stream_scaling {
+    SCALING_STRETCH,
+    SCALING_FIT_WIDTH,
+    SCALING_FIT_HEIGHT,
 };
 
 enum controller_layout {

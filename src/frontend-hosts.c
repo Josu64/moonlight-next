@@ -11,6 +11,17 @@
 
 static const char *const off_on[] = {"Off", "On"};
 static const char *const decoders[] = {"Auto (Cedar)", "FFmpeg"};
+static const char *const resolutions[] = {
+    [RESOLUTION_720X480] = "720 × 480 (3:2)",
+    [RESOLUTION_640X480] = "640 × 480 (4:3)",
+    [RESOLUTION_768X432] = "768 × 432 (16:9)",
+    [RESOLUTION_1280X720] = "1280 × 720 (16:9)",
+};
+static const char *const scaling_modes[] = {
+    [SCALING_STRETCH] = "Stretch",
+    [SCALING_FIT_WIDTH] = "Fit Width",
+    [SCALING_FIT_HEIGHT] = "Fit Height",
+};
 static const char *const controller_layouts[] = {
     [CONTROLLER_LAYOUT_XBOX] = "ABXY",
     [CONTROLLER_LAYOUT_NINTENDO] = "BAYX",
@@ -19,6 +30,12 @@ static const char *const controller_layouts[] = {
 const struct stream_setting_definition stream_setting_definitions[STREAM_SETTING_COUNT] = {
     [STREAM_BITRATE] = { .key = "bitrate", .label = "Bitrate preset",
                          .default_value = DEFAULT_BITRATE_KBPS },
+    [STREAM_RESOLUTION] = { .key = "resolution", .label = "Stream resolution",
+                            .choices = resolutions, .choice_count = sizeof(resolutions) / sizeof(*resolutions),
+                            .default_value = RESOLUTION_720X480 },
+    [STREAM_SCALING] = { .key = "scaling", .label = "Scaling mode",
+                         .choices = scaling_modes, .choice_count = sizeof(scaling_modes) / sizeof(*scaling_modes),
+                         .default_value = SCALING_STRETCH },
     [STREAM_VSYNC] = { .key = "vsync", .label = "VSync", .choices = off_on, .choice_count = 2 },
     [STREAM_DECODER] = { .key = "decoder", .label = "Decoder", .choices = decoders, .choice_count = 2 },
     [STREAM_NV12_UPLOAD] = { .key = "nv12", .label = "NV12 (Cedar)", .choices = off_on, .choice_count = 2 },

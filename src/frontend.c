@@ -238,6 +238,17 @@ static void export_stream_theme(void)
 
 static int stream_app(struct moonlight_host *host, char *title)
 {
+    static const char *const resolution_args[] = {
+        [RESOLUTION_720X480] = "720x480",
+        [RESOLUTION_640X480] = "640x480",
+        [RESOLUTION_768X432] = "768x432",
+        [RESOLUTION_1280X720] = "1280x720",
+    };
+    static const char *const scaling_args[] = {
+        [SCALING_STRETCH] = "stretch",
+        [SCALING_FIT_WIDTH] = "fit-width",
+        [SCALING_FIT_HEIGHT] = "fit-height",
+    };
     char port[6], bitrate[6];
     int playback_gain = -1;
     if (is_rg34xxsp()) {
@@ -255,7 +266,9 @@ static int stream_app(struct moonlight_host *host, char *title)
                      host->settings.values[STREAM_DECODER] ? "ffmpeg" : "auto",
                      host->settings.values[STREAM_INPUT_BEFORE_RENDER] ? "1" : "0",
                      host->settings.values[STREAM_NV12_UPLOAD] ? "nv12" : "planar",
-                     dedicated_reader_enabled(&host->settings) ? "1" : "0", (char *)layout, NULL };
+                     dedicated_reader_enabled(&host->settings) ? "1" : "0", (char *)layout,
+                     (char *)resolution_args[host->settings.values[STREAM_RESOLUTION]],
+                     (char *)scaling_args[host->settings.values[STREAM_SCALING]], NULL };
     int status = run_command(argv);
     fprintf(stderr, "Stream exited with status %d.\n", status);
     if (status == -1 && playback_gain >= 0) {
@@ -921,7 +934,7 @@ static int check_apps(struct host_list *saved)
     printf("Saved PCs: %d. Host %s returned %d app(s).\n",
            saved->count, catalog.host->address, catalog.count);
     printf("Streaming settings: %u kbps, VSync %s, decoder %s, input before render %s, "
-           "NV12 %s, dedicated reader %s, controller layout %s.\n",
+           "NV12 %s, dedicated reader %s, controller layout %s, resolution %s, scaling %s.\n",
            catalog.host->settings.values[STREAM_BITRATE],
            catalog.host->settings.values[STREAM_VSYNC] ? "on" : "off",
            catalog.host->settings.values[STREAM_DECODER] ? "FFmpeg" : "auto",
@@ -929,7 +942,9 @@ static int check_apps(struct host_list *saved)
            catalog.host->settings.values[STREAM_NV12_UPLOAD] ? "on" : "off",
            dedicated_reader_enabled(&catalog.host->settings) ? "on" : "off",
            stream_setting_definitions[STREAM_CONTROLLER_LAYOUT].choices[
-               catalog.host->settings.values[STREAM_CONTROLLER_LAYOUT]]);
+               catalog.host->settings.values[STREAM_CONTROLLER_LAYOUT]],
+           stream_setting_definitions[STREAM_RESOLUTION].choices[host.settings.values[STREAM_RESOLUTION]],
+           stream_setting_definitions[STREAM_SCALING].choices[host.settings.values[STREAM_SCALING]]);
     for (int i = 0; i < catalog.count; ++i)
         puts(catalog.titles[i]);
     int status = result == 0 && catalog.count > 0 ? 0 : 1;

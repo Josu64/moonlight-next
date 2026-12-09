@@ -32,11 +32,13 @@ For each setting, `resolve_stream_settings` uses the first applicable value in t
 2. An explicit value from global **Settings**.
 3. The factory value in the settings definitions.
 
-**Default** in **PC Settings** removes the override for that field. An explicit choice stays pinned even when it equals the current global value. For example, a PC explicitly set to 8 Mbps keeps 8 Mbps when the global value changes to 12 Mbps. A PC using **Default** picks up 12 Mbps when the frontend opens its app list for the next stream. The frontend resolves the profile there and passes concrete values to `engine.sh`. The factory bitrate is 8,000 kbps, the decoder is Auto (Cedar), and the remaining switches default to Off. [Settings definitions and resolver](../src/frontend-hosts.c) · [Engine launcher](../phase5/engine.sh)
+**Default** in **PC Settings** removes the override for that field. An explicit choice stays pinned even when it equals the current global value. For example, a PC explicitly set to 8 Mbps keeps 8 Mbps when the global value changes to 12 Mbps. A PC using **Default** picks up 12 Mbps when the frontend opens its app list for the next stream. The frontend resolves the profile there and passes concrete values to `engine.sh`. Factory values include 8,000 kbps, Auto (Cedar), 720 × 480, and Stretch. VSync, NV12, input before render, and the dedicated reader default to Off. [Settings definitions and resolver](../src/frontend-hosts.c) · [Engine launcher](../phase5/engine.sh)
 
 **Restore defaults** in **PC Settings** stages removal of every override for that PC. In global **Settings**, it stages removal of the saved global values so the factory defaults apply. Edits made after a global reset can be saved together with the reset. Explicit PC choices take precedence over the restored global defaults. [Frontend](../src/frontend.c)
 
 **Controller layout** is global-only. The `controller_layout` key uses `0` for the factory **ABXY** layout and `1` for **BAYX**. The frontend passes the resolved choice to `engine.sh`, which exports `MOONLIGHT_CONTROLLER_LAYOUT` for the stream process. [Settings definitions](../src/frontend-hosts.c) · [Engine launcher](../phase5/engine.sh)
+
+**Stream resolution** sets the Moonlight request and texture size. **Scaling mode** sets the video rectangle from the SDL renderer's output size. The Pak uses desktop fullscreen, and the same rectangle is used for normal frames and overlay redraws. Fit modes keep the image centered, with a black background for bars and clipping at the output edges for crops. The overlay uses the entire renderer output. [Engine launcher](../phase5/engine.sh) · [SDL presentation patch](../baseline/video-scaling.patch)
 
 ### Userdata and migration
 
@@ -44,7 +46,7 @@ The launcher sets `MOONLIGHT_HOSTS` to `$USERDATA_PATH/Moonlight/hosts.tsv`. The
 
 The in-stream **Mouse Speed** preference lives in `$USERDATA_PATH/Moonlight/mouse-speed` and applies to every PC. The engine loads it at stream startup and defaults to **Medium** if the file is missing or invalid. It replaces the preference atomically after a menu change, outside the controller input lock. Both controller input paths use the same pointer scaling. [Stream overlay](../baseline/stream-overlay.c) · [Engine integration](../baseline/controller-reader.patch)
 
-A current file has an `@settings-v1` row for global values and an `overrides-v1` field on each saved PC row. Tab-separated `key=value` fields hold the explicit values. A missing field inherits from the next level. A bare marker represents an empty set of saved values. Bitrate is stored in kbps and the other settings use numeric choice indices. This example sets a global bitrate of 12 Mbps, a 4 Mbps override for one PC, and full inheritance for the other PC.
+A current file has an `@settings-v1` row for global values and an `overrides-v1` field on each saved PC row. Tab-separated `key=value` fields hold the explicit values. A missing field inherits from the next level. A bare marker represents an empty set of saved values. Bitrate is stored in kbps and the other settings use numeric choice indices. Versions that predate the `resolution` and `scaling` keys reject files that contain either key. This example sets a global bitrate of 12 Mbps, a 4 Mbps override for one PC, and full inheritance for the other PC.
 
 ```tsv
 @settings-v1	bitrate=12000

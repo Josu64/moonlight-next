@@ -1,0 +1,141 @@
+diff --git a/src/sdl.c b/src/sdl.c
+--- a/src/sdl.c
++++ b/src/sdl.c
+@@ -34,7 +34,8 @@
+
+ static bool done;
+ static enum sdl_stream_exit stream_exit;
+-static int fullscreen_flags;
++static Uint32 fullscreen_mode;
++static enum { SCALE_STRETCH, SCALE_FIT_WIDTH, SCALE_FIT_HEIGHT } scaling_mode;
+
+ static SDL_Window *window;
+ static SDL_Renderer *renderer;
+@@ -94,8 +95,17 @@
+
+   expected_width = width;
+   expected_height = height;
+-  fullscreen_flags = fullscreen?SDL_WINDOW_FULLSCREEN:0;
+-  window = SDL_CreateWindow("Moonlight", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, width, height, fullscreen_flags);
++  const char *scaling = getenv("MOONLIGHT_SCALING_MODE");
++  scaling_mode = SCALE_STRETCH;
++  if (scaling && strcmp(scaling, "fit-width") == 0)
++    scaling_mode = SCALE_FIT_WIDTH;
++  else if (scaling && strcmp(scaling, "fit-height") == 0)
++    scaling_mode = SCALE_FIT_HEIGHT;
++
++  // Pak sessions use the current display mode independently of the stream size.
++  fullscreen_mode = scaling ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_FULLSCREEN;
++  window = SDL_CreateWindow("Moonlight", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
++                            width, height, fullscreen ? fullscreen_mode : 0);
+   if(!window) {
+     fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
+     exit(1);
+@@ -106,6 +116,10 @@
+     printf("SDL_CreateRenderer failed: %s\n", SDL_GetError());
+     exit(1);
+   }
++
++  int output_width, output_height;
++  if (scaling && SDL_GetRendererOutputSize(renderer, &output_width, &output_height) == 0)
++    printf("Video scaling: %s, output %dx%d\n", scaling, output_width, output_height);
+
+   SDL_RendererInfo renderer_info;
+   if (SDL_GetRendererInfo(renderer, &renderer_info) == 0) {
+@@ -224,16 +238,45 @@
+   SDL_UnlockMutex(mutex);
+ }
+
++static SDL_Rect video_destination(int width, int height) {
++  SDL_Rect destination = {0, 0, width, height};
++  if (scaling_mode == SCALE_FIT_WIDTH) {
++    destination.h = SDL_max(1, ((int64_t)width * expected_height + expected_width / 2) / expected_width);
++    destination.y = (height - destination.h) / 2;
++  } else if (scaling_mode == SCALE_FIT_HEIGHT) {
++    destination.w = SDL_max(1, ((int64_t)height * expected_width + expected_height / 2) / expected_height);
++    destination.x = (width - destination.w) / 2;
++  }
++  return destination;
++}
++
++static int clear_video_output(void) {
++  SDL_SetRenderDrawColor(renderer, 0, 0, 0, SDL_ALPHA_OPAQUE);
++  return SDL_RenderClear(renderer);
++}
++
++static int draw_video(SDL_Texture *texture) {
++  if (!texture)
++    return clear_video_output();
++  if (scaling_mode == SCALE_STRETCH)
++    return SDL_RenderCopy(renderer, texture, NULL, NULL);
++
++  int width, height;
++  if (SDL_GetRendererOutputSize(renderer, &width, &height) < 0)
++    return -1;
++  SDL_Rect destination = video_destination(width, height);
++  if ((destination.w < width || destination.h < height) && clear_video_output() < 0)
++    return -1;
++  return SDL_RenderCopy(renderer, texture, NULL, &destination);
++}
++
+ static void redraw_overlay(SDL_Texture *background) {
+   sdlinput_lock();
+   if (!stream_overlay_needs_redraw()) {
+     sdlinput_unlock();
+     return;
+   }
+-  if (background)
+-    SDL_RenderCopy(renderer, background, NULL, NULL);
+-  else
+-    SDL_RenderClear(renderer);
++  draw_video(background);
+   stream_overlay_draw();
+   sdlinput_unlock();
+   SDL_RenderPresent(renderer);
+@@ -247,6 +290,19 @@
+   return true;
+ }
+
++static void map_absolute_mouse(SDL_MouseMotionEvent *motion) {
++  int width, height;
++  SDL_GetWindowSize(window, &width, &height);
++  if (width <= 0 || height <= 0)
++    return;
++  SDL_Rect destination = video_destination(width, height);
++  // The input handler sends absolute positions in window coordinates.
++  int64_t x = ((int64_t)motion->x - destination.x) * width / destination.w;
++  int64_t y = ((int64_t)motion->y - destination.y) * height / destination.h;
++  motion->x = SDL_clamp(x, 0, width - 1);
++  motion->y = SDL_clamp(y, 0, height - 1);
++}
++
+ static bool handle_sdl_event(SDL_Event *event) {
+   if (event->type == SDL_USEREVENT && event->user.code == SDL_CODE_CONNECTION_ENDED) {
+     stream_exit = SDL_STREAM_CONNECTION_ENDED;
+@@ -257,14 +313,15 @@
+     service_controller_reader();
+     return false;
+   }
++  if (scaling_mode != SCALE_STRETCH && event->type == SDL_MOUSEMOTION && !SDL_GetRelativeMouseMode())
++    map_absolute_mouse(&event->motion);
+   switch (sdlinput_handle_event(window, event)) {
+   case SDL_QUIT_APPLICATION:
+     stream_exit = SDL_STREAM_DISCONNECTED;
+     done = true;
+     break;
+   case SDL_TOGGLE_FULLSCREEN:
+-    fullscreen_flags ^= SDL_WINDOW_FULLSCREEN;
+-    SDL_SetWindowFullscreen(window, fullscreen_flags);
++    SDL_SetWindowFullscreen(window, SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN ? 0 : fullscreen_mode);
+     break;
+   case SDL_MOUSE_GRAB:
+     SDL_ShowCursor(SDL_ENABLE);
+@@ -395,7 +452,7 @@
+                                 frame->data[1], frame->linesize[1], frame->data[2], frame->linesize[2]);
+       Uint64 upload_end = SDL_GetPerformanceCounter();
+       uint64_t trace_upload = trace_active ? latency_trace_now() : 0;
+-      if (uploaded == 0 && SDL_RenderCopy(renderer, texture, NULL, NULL) == 0) {
++      if (uploaded == 0 && draw_video(texture) == 0) {
+         uint64_t trace_present_begin = trace_active ? latency_trace_now() : 0;
+         sdlinput_lock();
+         if (stream_overlay_visible() || stream_overlay_needs_redraw())
