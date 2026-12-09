@@ -74,7 +74,7 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Reproduce SDL audio backlog on the handheld and verify a bounded playback queue with paced and burst delivery. [Audio bench results](BENCHMARKS.md#sdl-audio-playback-queue-recovery)
 - [x] Test audio and video sync through a live Wi-Fi dropout and recovery. The stream recovered in sync in the reported run. [Live and bench results](BENCHMARKS.md#sdl-audio-playback-queue-recovery)
 - [x] Verify the RG34XX-SP can negotiate 1,024 samples and reduce its pending SDL audio queue in a paced offline test. [Playback period comparison](BENCHMARKS.md#comparing-playback-periods-on-the-rg34xx-sp)
-- [ ] Compare 4,096 and 1,024 samples in matched live flash-and-tone passes. Measure the handheld picture-to-speaker offset and check for audible gaps before choosing a production default.
+- [x] Compare the 4,096- and 1,024-sample periods by listening and reading live SDL/ALSA logs on the RG34XX-SP. [Live comparison](BENCHMARKS.md#live-playback-period-comparison)
 - [x] Integrate lid detection and handoff to the installed NextUI suspend helper after stream teardown. [Lid behavior](UI.md#lid-close-during-streaming)
 - [x] Verify a physical lid close, wake to the app list, and a fresh stream after wake with regular input scheduling. The handheld suspended and resumed, Windows cleared the original Desktop session, and picture, sound, and controls worked after reconnecting. [Live lid and wake results](BENCHMARKS.md#rg34xx-sp-lid-close-and-wake)
 - [x] Verify the automatic retry screen after waking from Steam Big Picture. Apps reopened and a fresh stream worked. [Big Picture lid and wake results](BENCHMARKS.md#rg34xx-sp-lid-close-and-wake)

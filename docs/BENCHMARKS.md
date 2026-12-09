@@ -333,6 +333,17 @@ On December 8, 2026, an offline USB fixture used the Moonlight Input Test audio 
 
 Both passes decoded all 600 blocks with zero SDL queue errors or resets. The ALSA status snapshots all reported `RUNNING`. The SDL queue estimates use the pending bytes sampled just before enqueue plus the submitted block. Acoustic delay, audible underruns, and stability during a live stream still need testing. The log is under ignored `build/controller-probe/audio-bench.iRph0n`.
 
+### Live playback period comparison
+
+The tester tested both periods by listening on the RG34XX-SP. The tester reported essentially no perceptible audio lag at 1,024 samples, little audible quality difference, and occasional garbles that seemed roughly as frequent with both periods. The Input Test logs confirmed that both completed sessions used 720 × 480, 60 FPS requested, 8 Mbps, queued Cedar, and 48 kHz stereo through SDL/ALSA.
+
+| Negotiated period | Session duration | SDL queue p50 | SDL queue p95 | Logged ALSA underruns |
+| --- | --- | --- | --- | --- |
+| 4,096 samples | 65.499 s | 52 ms | 91 ms | 0 |
+| 1,024 samples | 362.099 s | 38 ms | 57 ms | 1 |
+
+Both sessions logged zero concealed blocks, decode errors, SDL queue errors, and queue resets. Both ended cleanly. The queue figures describe client software buffering. The tester’s listening comparison describes the perceived result. The sessions had different durations, so they leave the relative underrun rate unmeasured. The filtered log is under ignored `build/controller-probe/audio-live-summary.CGCCDe`.
+
 ## RG34XX-SP lid close and wake
 
 On December 3, 2026, Moonlight Preview 0.0.10 ran on NextUI `NextUI-20261013-0` (`39a06de`), Linux 4.9.170, with Moonlight Embedded `33142e5` plus the local patches and Vibepollo 2.18.9 (`c286d08`). The Desktop test used 720 × 480 at 60 FPS, 4 Mbps H.264, Cedar planar, VSync off, and regular input scheduling. The tester closed the lid with USB unplugged and reported the Windows app list after wake. The handheld log recorded lid detection, transport disconnection and host Desktop termination before the NextUI helper ran. The kernel recorded suspend entry and exit, and the helper returned successfully. The paired host reported `SUNSHINE_SERVER_FREE` and `currentgame=0` before the next Desktop launch.
