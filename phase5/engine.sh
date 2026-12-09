@@ -51,11 +51,14 @@ case "${1:-}" in
         case "$resolution" in 720x480|640x480|768x432|1280x720) ;; *) exit 2 ;; esac
         scaling=${13:-stretch}
         case "$scaling" in stretch|fit-width|fit-height) ;; *) exit 2 ;; esac
+        audio_period=${14:-4096}
+        case "$audio_period" in 4096|1024) ;; *) exit 2 ;; esac
         export SDL_RENDER_VSYNC="$6" MOONLIGHT_CEDAR_UPLOAD=planar
         export MOONLIGHT_INPUT_BEFORE_RENDER="$input_before_render"
         export MOONLIGHT_DEDICATED_READER="$dedicated_reader"
         export MOONLIGHT_CONTROLLER_LAYOUT="$controller_layout"
         export MOONLIGHT_SCALING_MODE="$scaling"
+        export MOONLIGHT_AUDIO_PERIOD="$audio_period"
         export MOONLIGHT_END_SESSION_ON_DISCONNECT=1
         export MOONLIGHT_OVERLAY_APP="$4"
         if [ "$7" = auto ] && [ -r cedar/libawh264.so ]; then

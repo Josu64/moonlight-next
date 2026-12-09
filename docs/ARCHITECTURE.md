@@ -40,13 +40,15 @@ For each setting, `resolve_stream_settings` uses the first applicable value in t
 
 **Stream resolution** sets the Moonlight request and texture size. **Scaling mode** sets the video rectangle from the SDL renderer's output size. The Pak uses desktop fullscreen, and the same rectangle is used for normal frames and overlay redraws. Fit modes keep the image centered, with a black background for bars and clipping at the output edges for crops. The overlay uses the entire renderer output. [Engine launcher](../phase5/engine.sh) · [SDL presentation patch](../baseline/video-scaling.patch)
 
+**Audio period** requests the number of samples per SDL playback period. `audio_period=0` is the factory choice of 4,096 samples, and `audio_period=1` requests 1,024 samples. The engine uses the standard software queue limit with the shorter period. The startup log reports the negotiated period. [Engine launcher](../phase5/engine.sh) · [SDL audio patch](../baseline/audio-queue-recovery.patch)
+
 ### Userdata and migration
 
 The launcher sets `MOONLIGHT_HOSTS` to `$USERDATA_PATH/Moonlight/hosts.tsv`. The client identity and certificates live in `$USERDATA_PATH/Moonlight/keys`, which is managed separately. Hosts are matched by case-insensitive address and port. The save path locks `hosts.tsv.lock`, reloads the file, and applies the update before writing and renaming a temporary file. [Launcher](../phase5/launch.sh) · [Host persistence](../src/frontend-hosts.c)
 
 The in-stream **Mouse Speed** preference lives in `$USERDATA_PATH/Moonlight/mouse-speed` and applies to every PC. The engine loads it at stream startup and defaults to **Medium** if the file is missing or invalid. It replaces the preference atomically after a menu change, outside the controller input lock. Both controller input paths use the same pointer scaling. [Stream overlay](../baseline/stream-overlay.c) · [Engine integration](../baseline/controller-reader.patch)
 
-A current file has an `@settings-v1` row for global values and an `overrides-v1` field on each saved PC row. Tab-separated `key=value` fields hold the explicit values. A missing field inherits from the next level. A bare marker represents an empty set of saved values. Bitrate is stored in kbps and the other settings use numeric choice indices. Versions that predate the `resolution` and `scaling` keys reject files that contain either key. This example sets a global bitrate of 12 Mbps, a 4 Mbps override for one PC, and full inheritance for the other PC.
+A current file has an `@settings-v1` row for global values and an `overrides-v1` field on each saved PC row. Tab-separated `key=value` fields hold the explicit values. A missing field inherits from the next level. A bare marker represents an empty set of saved values. Bitrate is stored in kbps and the other settings use numeric choice indices. Older versions reject files with settings keys introduced after that version. This example sets a global bitrate of 12 Mbps, a 4 Mbps override for one PC, and full inheritance for the other PC.
 
 ```tsv
 @settings-v1	bitrate=12000

@@ -11,7 +11,7 @@ On the handheld, open **Tools → Moonlight Next**. Choose a saved PC or use **A
 - **M + L2** opens the Windows app switcher. Keep **M** held and tap **L2** to cycle through windows. Release **M** to select the highlighted window.
 - **M + Select** opens Windows Start. Hold **M** first, then tap **Select**.
 
-The current private build is 0.2.0. The [build notes](docs/BUILD.md#moonlight-next-frontend) cover USB ADB installation, upgrades from Moonlight Preview, and the macOS UI preview.
+The current private build is 0.2.1. The [build notes](docs/BUILD.md#moonlight-next-frontend) cover USB ADB installation, upgrades from Moonlight Preview, and the macOS UI preview.
 
 ### Experimental dedicated controller reader
 

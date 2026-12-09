@@ -261,6 +261,8 @@ static int stream_app(struct moonlight_host *host, char *title)
     snprintf(bitrate, sizeof(bitrate), "%u", host->settings.values[STREAM_BITRATE]);
     const char *layout = host->settings.values[STREAM_CONTROLLER_LAYOUT] == CONTROLLER_LAYOUT_NINTENDO
                          ? "nintendo" : "xbox";
+    const char *audio_period = host->settings.values[STREAM_AUDIO_PERIOD] == AUDIO_PERIOD_LOW_LATENCY
+                                ? "1024" : "4096";
     char *argv[] = { (char *)engine, "stream", host->address, port, title, bitrate,
                      host->settings.values[STREAM_VSYNC] ? "1" : "0",
                      host->settings.values[STREAM_DECODER] ? "ffmpeg" : "auto",
@@ -268,7 +270,8 @@ static int stream_app(struct moonlight_host *host, char *title)
                      host->settings.values[STREAM_NV12_UPLOAD] ? "nv12" : "planar",
                      dedicated_reader_enabled(&host->settings) ? "1" : "0", (char *)layout,
                      (char *)resolution_args[host->settings.values[STREAM_RESOLUTION]],
-                     (char *)scaling_args[host->settings.values[STREAM_SCALING]], NULL };
+                     (char *)scaling_args[host->settings.values[STREAM_SCALING]],
+                     (char *)audio_period, NULL };
     int status = run_command(argv);
     fprintf(stderr, "Stream exited with status %d.\n", status);
     if (status == -1 && playback_gain >= 0) {
@@ -934,7 +937,7 @@ static int check_apps(struct host_list *saved)
     printf("Saved PCs: %d. Host %s returned %d app(s).\n",
            saved->count, catalog.host->address, catalog.count);
     printf("Streaming settings: %u kbps, VSync %s, decoder %s, input before render %s, "
-           "NV12 %s, dedicated reader %s, controller layout %s, resolution %s, scaling %s.\n",
+           "NV12 %s, dedicated reader %s, controller layout %s, resolution %s, scaling %s, audio period %s.\n",
            catalog.host->settings.values[STREAM_BITRATE],
            catalog.host->settings.values[STREAM_VSYNC] ? "on" : "off",
            catalog.host->settings.values[STREAM_DECODER] ? "FFmpeg" : "auto",
@@ -944,7 +947,8 @@ static int check_apps(struct host_list *saved)
            stream_setting_definitions[STREAM_CONTROLLER_LAYOUT].choices[
                catalog.host->settings.values[STREAM_CONTROLLER_LAYOUT]],
            stream_setting_definitions[STREAM_RESOLUTION].choices[host.settings.values[STREAM_RESOLUTION]],
-           stream_setting_definitions[STREAM_SCALING].choices[host.settings.values[STREAM_SCALING]]);
+           stream_setting_definitions[STREAM_SCALING].choices[host.settings.values[STREAM_SCALING]],
+           stream_setting_definitions[STREAM_AUDIO_PERIOD].choices[host.settings.values[STREAM_AUDIO_PERIOD]]);
     for (int i = 0; i < catalog.count; ++i)
         puts(catalog.titles[i]);
     int status = result == 0 && catalog.count > 0 ? 0 : 1;

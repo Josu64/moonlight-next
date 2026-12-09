@@ -13,6 +13,7 @@ enum stream_setting {
     STREAM_BITRATE,
     STREAM_RESOLUTION,
     STREAM_SCALING,
+    STREAM_AUDIO_PERIOD,
     STREAM_VSYNC,
     STREAM_DECODER,
     STREAM_NV12_UPLOAD,
@@ -33,6 +34,11 @@ enum stream_scaling {
     SCALING_STRETCH,
     SCALING_FIT_WIDTH,
     SCALING_FIT_HEIGHT,
+};
+
+enum stream_audio_period {
+    AUDIO_PERIOD_STANDARD,
+    AUDIO_PERIOD_LOW_LATENCY,
 };
 
 enum controller_layout {

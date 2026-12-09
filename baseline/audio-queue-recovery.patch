@@ -1,38 +1,52 @@
 --- a/src/audio/sdl.c
 +++ b/src/audio/sdl.c
-@@ -32,6 +32,8 @@
+@@ -32,6 +32,10 @@
  static int channelCount;
  static unsigned long audio_blocks, audio_failures, queue_failures;
  static unsigned peak_pcm;
 +static Uint32 playback_queue_limit, playback_queue_peak;
 +static unsigned long concealed_blocks, playback_queue_resets;
- 
++
++enum { AUDIO_PERIOD_STANDARD = 4096, AUDIO_PERIOD_LOW_LATENCY = 1024 };
+
  static void sdl_renderer_cleanup(void);
- 
-@@ -44,6 +46,7 @@
+
+@@ -44,6 +48,7 @@
      return -1;
    }
    audio_blocks = audio_failures = queue_failures = peak_pcm = 0;
 +  concealed_blocks = playback_queue_resets = playback_queue_peak = 0;
- 
+
    channelCount = opusConfig->channelCount;
    samplesPerFrame = opusConfig->samplesPerFrame;
-@@ -66,7 +69,12 @@
+@@ -58,7 +63,8 @@
+   want.freq = opusConfig->sampleRate;
+   want.format = AUDIO_S16LSB;
+   want.channels = opusConfig->channelCount;
+-  want.samples = 4096;
++  const char *period = getenv("MOONLIGHT_AUDIO_PERIOD");
++  want.samples = period && SDL_strcmp(period, "1024") == 0 ? AUDIO_PERIOD_LOW_LATENCY : AUDIO_PERIOD_STANDARD;
+
+   dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+   if (dev == 0) {
+@@ -66,7 +72,14 @@
      sdl_renderer_cleanup();
      return -1;
    } else {
-+    // Leave room for two negotiated SDL periods, including a queued PCM block.
-+    // A burst should cause a short skip instead of a persistent playback delay.
++    // Keep the standard software queue limit with the shorter device period.
++    Uint32 queue_period_bytes = have.size;
++    if (want.samples == AUDIO_PERIOD_LOW_LATENCY)
++      queue_period_bytes = SDL_max(have.size, (Uint32)AUDIO_PERIOD_STANDARD * have.channels * sizeof(short));
 +    Uint32 max_block_bytes = (Uint32)samplesPerFrame * channelCount * sizeof(short);
-+    playback_queue_limit = SDL_max(2 * have.size, max_block_bytes);
++    playback_queue_limit = SDL_max(2 * queue_period_bytes, max_block_bytes);
      printf("SDL audio: %s, %d Hz, %u channels, period %u samples\n", SDL_GetCurrentAudioDriver(), have.freq, have.channels, have.samples);
 +    printf("SDL audio queue limit: %u bytes\n", playback_queue_limit);
      SDL_PauseAudioDevice(dev, 0);  // start audio playing.
    }
- 
-@@ -85,8 +93,10 @@
+
+@@ -85,8 +98,10 @@
    }
- 
+
    if (dev != 0) {
 -    printf("Audio summary: decoded_blocks=%lu decode_errors=%lu queue_errors=%lu peak_pcm=%u/32768\n",
 -           audio_blocks, audio_failures, queue_failures, peak_pcm);
@@ -43,7 +57,7 @@
      SDL_CloseAudioDevice(dev);
      dev = 0;
    }
-@@ -97,14 +107,25 @@
+@@ -97,14 +112,25 @@
    if (decodeLen > 0) {
      int count = decodeLen * channelCount;
      ++audio_blocks;

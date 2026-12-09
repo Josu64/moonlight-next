@@ -22,6 +22,10 @@ static const char *const scaling_modes[] = {
     [SCALING_FIT_WIDTH] = "Fit Width",
     [SCALING_FIT_HEIGHT] = "Fit Height",
 };
+static const char *const audio_periods[] = {
+    [AUDIO_PERIOD_STANDARD] = "4096 samples",
+    [AUDIO_PERIOD_LOW_LATENCY] = "1024 samples (Low latency)",
+};
 static const char *const controller_layouts[] = {
     [CONTROLLER_LAYOUT_XBOX] = "ABXY",
     [CONTROLLER_LAYOUT_NINTENDO] = "BAYX",
@@ -36,6 +40,9 @@ const struct stream_setting_definition stream_setting_definitions[STREAM_SETTING
     [STREAM_SCALING] = { .key = "scaling", .label = "Scaling mode",
                          .choices = scaling_modes, .choice_count = sizeof(scaling_modes) / sizeof(*scaling_modes),
                          .default_value = SCALING_STRETCH },
+    [STREAM_AUDIO_PERIOD] = { .key = "audio_period", .label = "Audio period",
+                              .choices = audio_periods, .choice_count = 2,
+                              .default_value = AUDIO_PERIOD_STANDARD },
     [STREAM_VSYNC] = { .key = "vsync", .label = "VSync", .choices = off_on, .choice_count = 2 },
     [STREAM_DECODER] = { .key = "decoder", .label = "Decoder", .choices = decoders, .choice_count = 2 },
     [STREAM_NV12_UPLOAD] = { .key = "nv12", .label = "NV12 (Cedar)", .choices = off_on, .choice_count = 2 },
