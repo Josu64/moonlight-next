@@ -1,0 +1,49 @@
+diff --git a/include/apostrophe_widgets.h b/include/apostrophe_widgets.h
+--- a/include/apostrophe_widgets.h
++++ b/include/apostrophe_widgets.h
+@@ -138,6 +138,7 @@
+     ap_option     *options;        /* Array of available options */
+     int            option_count;
+     int            selected_option;/* Currently selected option index */
++    const char    *subtitle;       /* Optional small label under the title */
+ } ap_options_item;
+
+ typedef struct {
+@@ -1068,6 +1069,15 @@
+     int pill_pad = AP_DS(AP__BUTTON_PADDING);
+     int item_gap = AP_DS(2);
+     int arrow_w  = AP_DS(12);
++    int label_height = TTF_FontHeight(label_font);
++    int subtitle_height = TTF_FontHeight(value_font);
++    int subtitle_gap = AP_DS(1);
++    for (int i = 0; i < opts->item_count; ++i) {
++        if (opts->items[i].subtitle && opts->items[i].subtitle[0]) {
++            pill_h = SDL_max(pill_h, label_height + subtitle_gap + subtitle_height + AP_DS(2));
++            break;
++        }
++    }
+
+     SDL_Rect content_rect = ap_get_content_rect(opts->title != NULL, opts->footer_count > 0,
+                                                 opts->status_bar != NULL);
+@@ -1366,7 +1376,9 @@
+             {
+                 ap_color label_color = is_selected ? theme->highlighted_text : theme->text;
+                 ap_color value_color = is_selected ? theme->highlighted_text : theme->hint;
+-                int label_y = item_y + (pill_h - TTF_FontHeight(label_font)) / 2;
++                bool has_subtitle = item->subtitle && item->subtitle[0];
++                int text_height = label_height + (has_subtitle ? subtitle_gap + subtitle_height : 0);
++                int label_y = item_y + (pill_h - text_height) / 2;
+                 int value_y = item_y + (pill_h - TTF_FontHeight(value_font)) / 2;
+                 int content_right = margin + available_w - pill_pad;
+                 int max_value_w = inner_w - max_label_w - gap_w - right_decor_w;
+@@ -1379,6 +1391,10 @@
+                     label_y,
+                     label_color,
+                     max_label_w);
++                if (has_subtitle) {
++                    ap_draw_text_ellipsized(value_font, item->subtitle, margin + pill_pad,
++                        label_y + label_height + subtitle_gap, value_color, max_label_w);
++                }
+
+                 if (show_standard_arrows) {
+                     int right_arrow_x = content_right - arrow_w;

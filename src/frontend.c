@@ -781,7 +781,8 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
         setting_rows[i] = row_count;
         items[row_count++] = (ap_options_item){ .label = definition->label, .type = AP_OPT_STANDARD,
                                                .options = choices[i], .option_count = count,
-                                               .selected_option = selected };
+                                               .selected_option = selected,
+                                               .subtitle = i == STREAM_DEDICATED_READER ? "experimental" : NULL };
         if (i == STREAM_BITRATE) {
             custom_row = row_count;
             items[row_count++] = (ap_options_item){ .label = "Set custom bitrate", .type = AP_OPT_CLICKABLE };
