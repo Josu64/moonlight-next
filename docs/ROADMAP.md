@@ -93,6 +93,8 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [ ] Verify the 0.0.16 menu layout over a live stream and that a single press on **End Session** returns the host to idle.
 - [ ] Verify the **M + Start** Guide shortcut on Windows.
 - [x] Verify **M + L2** cycles through multiple Windows windows and **M + Select** opens Start during a live stream. The live run used the dedicated evdev reader, and the H700 fixture passed on both readers. [Live shortcut results](HARDWARE.md#live-stream-overlay)
+- [x] Verify Stream Stats placement, formatting, and warning recovery with simulated input and network samples on the RG34XX-SP. [Overlay checks](HARDWARE.md#live-stream-overlay)
+- [ ] Verify Stream Stats FPS and RTT updates during a live stream on the RG34XX-SP.
 - [x] Prepare and verify the matching source and notices for a potential public release. [Package provenance](RESEARCH.md#phase-6-package-provenance)
 - [x] Install Moonlight Next 0.1.0 privately over USB ADB and verify startup, preserved pairing and settings, and app listing after upgrading from Preview 0.0.28. [Release handoff](HANDOFF.md#resume-here)
 - [x] Reproduce the last-frame hang with the exit chord during Windows shutdown from Steam Big Picture. The engine waited on the host's HTTPS port after stream teardown. [Live shutdown notes](HARDWARE.md#live-windows-shutdown-from-steam-big-picture)

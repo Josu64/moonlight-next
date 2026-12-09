@@ -102,6 +102,8 @@ On December 5, 2026, an on-device 0.1.3 fixture exercised the M-button keyboard 
 
 The live Moonlight Next 0.1.3 test used the same RG34XX-SP firmware with the dedicated evdev reader and a 720 × 480 stream. The tester confirmed that **M + Select** opened Windows Start and that holding **M** through two **L2** taps moved through the switcher and selected the highlighted window on release. The handheld log confirms the reader and stream configuration. The Windows UI results are from the tester's observation. The capture is under ignored `build/host-shutdown/capture-wdq9ztvh/`.
 
+On December 8, 2026, a USB-staged test on the RG34XX-SP with NextUI `39a06de` exercised the stream stats code for Moonlight Embedded `33142e5`. Simulated controller input, frame counters, and network samples verified **Off**, **Top**, **Bottom**, the FPS and RTT text, and the onset and recovery of the **Unstable** warning. A 720 × 480 SDL software renderer verified the strip position, opacity, and warning color using pixel readback. Renders are under ignored `build/stream-stats/`. Live streaming verification is pending.
+
 ## NextUI paths
 
 - ADB sees `/mnt/SDCARD` as a symlink to `/mnt/sdcard`, mounted from this unit's firmware data partition. The streaming Pak installs at `/mnt/SDCARD/Tools/h700/Moonlight Next.pak`. `Moonlight.pak` is the Phase 1 smoke test.

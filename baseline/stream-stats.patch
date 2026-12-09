@@ -1,0 +1,204 @@
+diff --git a/src/connection.c b/src/connection.c
+--- a/src/connection.c
++++ b/src/connection.c
+@@ -21,6 +21,7 @@
+
+ #include <stdio.h>
+ #include <stdarg.h>
++#include <stdatomic.h>
+ #include <signal.h>
+
+ #ifdef HAVE_SDL
+@@ -33,6 +34,11 @@
+ ConnListenerRumbleTriggers rumble_triggers_handler = NULL;
+ ConnListenerSetMotionEventState set_motion_event_state_handler = NULL;
+ ConnListenerSetControllerLED set_controller_led_handler = NULL;
++static atomic_bool poor_connection;
++
++bool connection_is_poor(void) {
++  return atomic_load_explicit(&poor_connection, memory_order_relaxed);
++}
+
+ static void connection_terminated(int errorCode) {
+   switch (errorCode) {
+@@ -97,9 +103,11 @@
+ static void connection_status_update(int status) {
+   switch (status) {
+     case CONN_STATUS_OKAY:
++      atomic_store_explicit(&poor_connection, false, memory_order_relaxed);
+       printf("Connection is okay\n");
+       break;
+     case CONN_STATUS_POOR:
++      atomic_store_explicit(&poor_connection, true, memory_order_relaxed);
+       printf("Connection is poor\n");
+       break;
+   }
+diff --git a/src/connection.h b/src/connection.h
+--- a/src/connection.h
++++ b/src/connection.h
+@@ -23,6 +23,7 @@
+ #include <stdbool.h>
+
+ extern CONNECTION_LISTENER_CALLBACKS connection_callbacks;
++bool connection_is_poor(void);
+ extern pthread_t main_thread_id;
+ extern bool connection_debug;
+ extern ConnListenerRumble rumble_handler;
+diff --git a/src/sdl.c b/src/sdl.c
+--- a/src/sdl.c
++++ b/src/sdl.c
+@@ -21,6 +21,7 @@
+
+ #define _GNU_SOURCE
+ #include "sdl.h"
++#include "connection.h"
+ #include "input/sdl.h"
+ #include "latency-trace.h"
+ #include "stream-overlay.h"
+@@ -182,6 +183,51 @@
+   SDL_UnlockMutex(mutex);
+   LiGetBenchmarkVideoCounts(&snapshot.received, &snapshot.queue_overflows);
+   return snapshot;
++}
++
++struct stats_window {
++  struct video_counts previous;
++  Uint64 sampled_at, next_sample, warning_until;
++  unsigned variable_rtt_samples;
++};
++
++static unsigned frames_per_second(Uint64 frames, Uint64 duration_ms) {
++  return (frames * 1000 + duration_ms / 2) / duration_ms;
++}
++
++static Uint64 sample_stream_stats(struct stats_window *stats, Uint64 now, bool enabled, bool *updated) {
++  enum { SAMPLE_MS = 1000, RTT_VARIANCE_MS = 20, RTT_WARNING_SAMPLES = 3, RECOVERY_MS = 3000 };
++  if (!enabled) {
++    if (stats->next_sample)
++      *stats = (struct stats_window){0};
++    return 0;
++  }
++  if (now < stats->next_sample)
++    return stats->next_sample;
++
++  const bool fps_known = stats->next_sample != 0;
++  const struct video_counts current = video_snapshot();
++  unsigned received = 0, presented = 0;
++  if (fps_known) {
++    Uint64 elapsed = now - stats->sampled_at;
++    received = frames_per_second(current.received - stats->previous.received, elapsed);
++    presented = frames_per_second(current.presented - stats->previous.presented, elapsed);
++  }
++  stats->previous = current;
++  stats->sampled_at = now;
++  stats->next_sample = now + SAMPLE_MS;
++
++  uint32_t rtt = 0, variance = 0;
++  bool rtt_known = LiGetEstimatedRttInfo(&rtt, &variance);
++  if (rtt_known && variance >= RTT_VARIANCE_MS)
++    stats->variable_rtt_samples = SDL_min(stats->variable_rtt_samples + 1, (unsigned)RTT_WARNING_SAMPLES);
++  else
++    stats->variable_rtt_samples = 0;
++  if (connection_is_poor() || stats->variable_rtt_samples == RTT_WARNING_SAMPLES)
++    stats->warning_until = now + RECOVERY_MS;
++
++  *updated = stream_overlay_update_stats(fps_known, received, presented, rtt_known, rtt, now < stats->warning_until);
++  return stats->next_sample;
+ }
+
+ static void log_video_counts(const char *label, const struct video_counts *start,
+@@ -270,15 +316,24 @@
+   return SDL_RenderCopy(renderer, texture, NULL, &destination);
+ }
+
+-static void redraw_overlay(SDL_Texture *background) {
++static enum stream_stats_position draw_menu_overlay(void) {
++  bool menu_visible = stream_overlay_visible();
++  if (menu_visible || stream_overlay_needs_redraw())
++    stream_overlay_draw();
++  return menu_visible ? STREAM_STATS_OFF : stream_overlay_stats_position();
++}
++
++static void redraw_overlay(SDL_Texture *background, bool stats_updated) {
+   sdlinput_lock();
+-  if (!stream_overlay_needs_redraw()) {
++  if (!stream_overlay_needs_redraw() && (!stats_updated || stream_overlay_visible() ||
++                                         stream_overlay_stats_position() == STREAM_STATS_OFF)) {
+     sdlinput_unlock();
+     return;
+   }
+   draw_video(background);
+-  stream_overlay_draw();
++  enum stream_stats_position stats_position = draw_menu_overlay();
+   sdlinput_unlock();
++  stream_overlay_draw_stats(stats_position);
+   SDL_RenderPresent(renderer);
+ }
+
+@@ -366,6 +421,7 @@
+   Uint64 next_report = start_ms + window_ms;
+   const struct video_counts start = video_snapshot();
+   struct video_counts previous = start;
++  struct stats_window stats_window = {0};
+   SDL_SetRelativeMouseMode(SDL_TRUE);
+   SDL_Texture *last_texture = NULL;
+   sdlinput_start_reader();
+@@ -400,6 +456,7 @@
+     Uint64 mouse_tick = sdlinput_update_mouse(now);
+     Uint64 status_tick = stream_overlay_status_tick(now);
+     int mouse_speed_to_save = stream_overlay_take_mouse_speed();
++    bool stats_enabled = stream_overlay_stats_position() != STREAM_STATS_OFF;
+     sdlinput_unlock();
+     if (mouse_speed_to_save >= 0)
+       stream_overlay_save_mouse_speed(mouse_speed_to_save);
+@@ -407,17 +464,24 @@
+       wake_at = mouse_tick;
+     if (status_tick && status_tick < wake_at)
+       wake_at = status_tick;
++    bool stats_updated = false;
++    Uint64 stats_tick = sample_stream_stats(&stats_window, now, stats_enabled, &stats_updated);
++    if (stats_tick && stats_tick < wake_at)
++      wake_at = stats_tick;
++    // Let a pending video frame carry the update, even when presentation has slowed.
++    if (stats_updated && now + 16 < wake_at)
++      wake_at = now + 16;
+     uint64_t wait_begin = trace_active ? latency_trace_now() : 0;
+     int event_ready = SDL_WaitEventTimeout(&event, (int)(wake_at - now));
+     if (trace_active)
+       latency_trace_loop(LATENCY_EVENT_WAIT, wait_begin, latency_trace_now());
+     if (event_ready != 1) {
+-      redraw_overlay(last_texture);
++      redraw_overlay(last_texture, stats_updated);
+       continue;
+     }
+     if (!handle_sdl_event(&event)) {
+       if (!done)
+-        redraw_overlay(last_texture);
++        redraw_overlay(last_texture, stats_updated);
+       continue;
+     }
+
+@@ -455,9 +519,9 @@
+       if (uploaded == 0 && draw_video(texture) == 0) {
+         uint64_t trace_present_begin = trace_active ? latency_trace_now() : 0;
+         sdlinput_lock();
+-        if (stream_overlay_visible() || stream_overlay_needs_redraw())
+-          stream_overlay_draw();
++        enum stream_stats_position stats_position = draw_menu_overlay();
+         sdlinput_unlock();
++        stream_overlay_draw_stats(stats_position);
+         SDL_RenderPresent(renderer);
+         last_texture = texture;
+         Uint64 present_end = SDL_GetPerformanceCounter();
+@@ -481,9 +545,10 @@
+         ++counts.render_errors;
+         fprintf(stderr, "SDL frame upload/present: %s\n", SDL_GetError());
++        redraw_overlay(last_texture, stats_updated);
+       }
+       av_frame_free(&frame);
+     } else {
+-      redraw_overlay(last_texture);
++      redraw_overlay(last_texture, stats_updated);
+     }
+   }
+   sdlinput_stop_reader();
