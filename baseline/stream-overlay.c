@@ -64,7 +64,7 @@ static struct {
     enum overlay_view view;
     enum mouse_speed mouse_speed;
     enum stream_stats_position stats_position;
-    int selection, column, row, battery_percent, title_max_width;
+    int selection, first_visible_row, column, row, battery_percent, title_max_width;
     bool mouse, mouse_speed_dirty, stats_unstable, shift, dirty, ttf_started, clock_24h;
 } overlay;
 
@@ -261,6 +261,7 @@ void stream_overlay_toggle(void)
 {
     overlay.view = stream_overlay_visible() ? OVERLAY_HIDDEN : OVERLAY_MENU;
     overlay.selection = MENU_CONTINUE;
+    overlay.first_visible_row = 0;
     overlay.next_clock_ms = 0;
     overlay.dirty = true;
 }
@@ -481,18 +482,23 @@ void stream_overlay_draw_stats(enum stream_stats_position position)
     SDL_SetRenderDrawBlendMode(renderer, previous_blend);
 }
 
-static void draw_menu(int width, int height, int pad)
+static void draw_menu(int width, int height, int pad, int footer_y)
 {
-    int first_row_y = 2 * pad + height / 10;
-    int footer_y = height - pad - height / 11;
-    int row_step = (footer_y - pad / 2 - first_row_y) / MENU_COUNT;
-    int row_height = SDL_min(height / 10, row_step);
-    for (int i = 0; i < MENU_COUNT; ++i) {
+    int row_height = height / 10;
+    int row_step = SDL_max(1, height / 8);
+    int first_row_y = pad + row_step + pad / 2;
+    int available_height = footer_y - pad / 2 - first_row_y;
+    int visible_rows = SDL_clamp(1 + (available_height - row_height) / row_step, 1, MENU_COUNT);
+    int first = SDL_clamp(overlay.first_visible_row, overlay.selection - visible_rows + 1, overlay.selection);
+    first = SDL_clamp(first, 0, MENU_COUNT - visible_rows);
+    overlay.first_visible_row = first;
+
+    for (int i = first; i < first + visible_rows; ++i) {
         struct label *label = &overlay.items[i];
         bool selected = i == overlay.selection;
         SDL_Color color = selected ? overlay.highlighted_text : overlay.text;
         int label_width = prepare_label(label, overlay.font, menu_items[i], color);
-        SDL_Rect row = { pad, first_row_y + row_step * i, width - 2 * pad, row_height };
+        SDL_Rect row = { pad, first_row_y + row_step * (i - first), width - 2 * pad, row_height };
         int right_pad = pad / 2;
         if (i == MENU_MOUSE || i == MENU_MOUSE_SPEED || i == MENU_STATS) {
             const char *value = stats_positions[overlay.stats_position];
@@ -522,6 +528,17 @@ static void draw_menu(int width, int height, int pad)
         row.x += right_pad;
         row.w -= pad;
         draw_label(label, row, false);
+    }
+
+    if (visible_rows < MENU_COUNT) {
+        int track_height = (visible_rows - 1) * row_step + row_height;
+        SDL_Rect scrollbar = { width - pad / 2, first_row_y, SDL_max(2, pad / 6), track_height };
+        draw_pill(scrollbar, overlay.background);
+        scrollbar.h = track_height * visible_rows / MENU_COUNT;
+        scrollbar.y += (track_height - scrollbar.h) * first / (MENU_COUNT - visible_rows);
+        SDL_Color thumb = overlay.text;
+        thumb.a = 170;
+        draw_pill(scrollbar, thumb);
     }
 }
 
@@ -668,13 +685,13 @@ void stream_overlay_draw(void)
     int title_w = width - 2 * pad - status_w - (status_w ? pad / 2 : 0);
     draw_title(title && *title ? title : "Moonlight", pad, pad, header_h, title_w, pad / 2);
 
+    int footer_h = height / 11;
+    int footer_y = height - pad - footer_h;
     if (overlay.view == OVERLAY_KEYBOARD)
         draw_keyboard(width, height, pad);
     else
-        draw_menu(width, height, pad);
+        draw_menu(width, height, pad, footer_y);
 
-    int footer_h = height / 11;
-    int footer_y = height - pad - footer_h;
     int okay_w = draw_prompt(PROMPT_OKAY, width - pad, footer_y, footer_h, true);
     draw_prompt(PROMPT_BACK, width - pad - okay_w - pad / 3, footer_y, footer_h, true);
     if (overlay.view == OVERLAY_MENU &&

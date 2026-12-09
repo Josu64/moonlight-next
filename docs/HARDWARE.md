@@ -104,6 +104,8 @@ The live Moonlight Next 0.1.3 test used the same RG34XX-SP firmware with the ded
 
 On December 8, 2026, a USB-staged test on the RG34XX-SP with NextUI `39a06de` exercised the stream stats code for Moonlight Embedded `33142e5`. Simulated controller input, frame counters, and network samples verified **Off**, **Top**, **Bottom**, the FPS and RTT text, and the onset and recovery of the **Unstable** warning. A 720 × 480 SDL software renderer verified the strip position, opacity, and warning color using pixel readback. Renders are under ignored `build/stream-stats/`. Live streaming verification is pending.
 
+A separate USB-staged 0.2.2 check on the same firmware used simulated D-pad input and pixel readback with the production menu code. At 720 × 480 the menu kept the original 60-pixel row spacing and scrolled to **End Session** while the footer stayed fixed. The fixture also exercised wraparound, returning from **Keyboard**, and adjusting **Stream Stats** at 720 × 480, 640 × 480, and 640 × 360. Renders are under ignored `build/stream-menu/`.
+
 ## NextUI paths
 
 - ADB sees `/mnt/SDCARD` as a symlink to `/mnt/sdcard`, mounted from this unit's firmware data partition. The streaming Pak installs at `/mnt/SDCARD/Tools/h700/Moonlight Next.pak`. `Moonlight.pak` is the Phase 1 smoke test.
