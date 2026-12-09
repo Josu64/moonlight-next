@@ -9,34 +9,112 @@ diff --git a/include/apostrophe_widgets.h b/include/apostrophe_widgets.h
  } ap_options_item;
 
  typedef struct {
-@@ -1068,6 +1069,15 @@
+@@ -1046,6 +1047,10 @@
+     *running = false;
+ }
+
++static bool ap__options_has_subtitle(const ap_options_item *item) {
++    return item->subtitle && item->subtitle[0];
++}
++
+ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result) {
+     if (!opts || !result) return AP_ERROR;
+     if (!opts->items || opts->item_count <= 0) return AP_ERROR;
+@@ -1068,13 +1073,24 @@
      int pill_pad = AP_DS(AP__BUTTON_PADDING);
      int item_gap = AP_DS(2);
      int arrow_w  = AP_DS(12);
 +    int label_height = TTF_FontHeight(label_font);
 +    int subtitle_height = TTF_FontHeight(value_font);
 +    int subtitle_gap = AP_DS(1);
-+    for (int i = 0; i < opts->item_count; ++i) {
-+        if (opts->items[i].subtitle && opts->items[i].subtitle[0]) {
-+            pill_h = SDL_max(pill_h, label_height + subtitle_gap + subtitle_height + AP_DS(2));
-+            break;
-+        }
-+    }
++    int subtitle_extra = SDL_max(0, label_height + subtitle_gap + subtitle_height + AP_DS(2) - pill_h);
++    int subtitle_count = 0;
++    for (int i = 0; i < opts->item_count; ++i)
++        subtitle_count += ap__options_has_subtitle(&opts->items[i]);
 
      SDL_Rect content_rect = ap_get_content_rect(opts->title != NULL, opts->footer_count > 0,
                                                  opts->status_bar != NULL);
-@@ -1366,7 +1376,9 @@
+     int content_y = content_rect.y;
+     int content_h = content_rect.h;
+-    int max_visible = content_h / (pill_h + item_gap);
+-    if (max_visible < 1) max_visible = 1;
++    int row_step = pill_h + item_gap;
++    int max_visible = SDL_max(1, content_h / row_step);
++    /* Reserve enough height for any group of visible rows. */
++    while (max_visible > 1 &&
++           max_visible * row_step - item_gap + SDL_min(max_visible, subtitle_count) * subtitle_extra > content_h)
++        --max_visible;
+
+     int cursor = opts->initial_selected_index;
+     if (cursor < 0) cursor = 0;
+@@ -1260,7 +1276,12 @@
+             scroll_top = cursor - max_visible + 1;
+
+         /* Pill animation */
+-        int pill_target_y = content_y + (cursor - scroll_top) * (pill_h + item_gap);
++        int pill_target_y = content_y + (cursor - scroll_top) * row_step;
++        for (int i = scroll_top; i < cursor; ++i) {
++            if (ap__options_has_subtitle(&opts->items[i]))
++                pill_target_y += subtitle_extra;
++        }
++        int selected_height = pill_h + (ap__options_has_subtitle(&opts->items[cursor]) ? subtitle_extra : 0);
+
+         if (cursor != last_cursor) {
+             pill_from_y     = (float)pill_prev_target_y;
+@@ -1283,8 +1304,8 @@
+             if (t < 1.0f) ap_request_frame();
+             if (pill_anim_y < (float)content_y)
+                 pill_anim_y = (float)content_y;
+-            if (pill_anim_y > (float)(content_y + content_h - pill_h))
+-                pill_anim_y = (float)(content_y + content_h - pill_h);
++            if (pill_anim_y > (float)(content_y + content_h - selected_height))
++                pill_anim_y = (float)(content_y + content_h - selected_height);
+         }
+
+         /* Render */
+@@ -1298,20 +1319,16 @@
+         }
+
+         /* Draw animated pill background */
+-        ap_draw_pill(margin, (int)pill_anim_y, available_w, pill_h, theme->highlight);
+-
+-        /* Determine which grid row the pill visually covers (for text color) */
+-        int pill_center_y = (int)pill_anim_y + pill_h / 2;
+-        int pill_row_idx  = (pill_center_y - content_y) / (pill_h + item_gap);
+-        if (pill_row_idx < 0) pill_row_idx = 0;
+-        if (pill_row_idx >= max_visible) pill_row_idx = max_visible - 1;
+-        int highlight_idx = scroll_top + pill_row_idx;
+-
++        ap_draw_pill(margin, (int)pill_anim_y, available_w, selected_height, theme->highlight);
++        int pill_center_y = (int)pill_anim_y + selected_height / 2;
++
++        int item_y = content_y;
+         for (int i = 0; i < max_visible && (scroll_top + i) < opts->item_count; i++) {
+-            int idx = scroll_top + i;
+-            int item_y = content_y + i * (pill_h + item_gap);
+-            bool is_selected = (idx == highlight_idx);
+-            ap_options_item *item = &opts->items[idx];
++            ap_options_item *item = &opts->items[scroll_top + i];
++            bool has_subtitle = ap__options_has_subtitle(item);
++            int item_height = pill_h + (has_subtitle ? subtitle_extra : 0);
++            int next_y = item_y + item_height + item_gap;
++            bool is_selected = pill_center_y >= item_y && pill_center_y < next_y;
+
+             const char *label = item->label ? item->label : "";
+             const char *value = "";
+@@ -1366,8 +1383,9 @@
              {
                  ap_color label_color = is_selected ? theme->highlighted_text : theme->text;
                  ap_color value_color = is_selected ? theme->highlighted_text : theme->hint;
 -                int label_y = item_y + (pill_h - TTF_FontHeight(label_font)) / 2;
-+                bool has_subtitle = item->subtitle && item->subtitle[0];
+-                int value_y = item_y + (pill_h - TTF_FontHeight(value_font)) / 2;
 +                int text_height = label_height + (has_subtitle ? subtitle_gap + subtitle_height : 0);
-+                int label_y = item_y + (pill_h - text_height) / 2;
-                 int value_y = item_y + (pill_h - TTF_FontHeight(value_font)) / 2;
++                int label_y = item_y + (item_height - text_height) / 2;
++                int value_y = item_y + (item_height - subtitle_height) / 2;
                  int content_right = margin + available_w - pill_pad;
                  int max_value_w = inner_w - max_label_w - gap_w - right_decor_w;
-@@ -1379,6 +1391,10 @@
+                 int draw_value_w = (value_w <= max_value_w) ? value_w
+@@ -1379,6 +1397,10 @@
                      label_y,
                      label_color,
                      max_label_w);
@@ -47,3 +125,11 @@ diff --git a/include/apostrophe_widgets.h b/include/apostrophe_widgets.h
 
                  if (show_standard_arrows) {
                      int right_arrow_x = content_right - arrow_w;
+@@ -1410,6 +1432,7 @@
+                         max_value_w);
+                 }
+             }
++            item_y = next_y;
+         }
+
+         /* Scrollbar */
