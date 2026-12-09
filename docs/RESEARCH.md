@@ -66,7 +66,7 @@ The live Wi-Fi dropout reproduced an independent TLS stall on the host's paired 
 
 ## Stream resolution and display scaling
 
-Moonlight Embedded sends the requested width and height in the GameStream launch or resume mode. The pinned Vibepollo build parses those values and can apply a paired-client display override afterward. A live RG34XX-SP run verified that a 640 × 480 request produced 640 × 480 decoded frames. Verify the Windows virtual-display mode separately from the decoded frame size. Sustained frame rate under continuous motion also remains unverified. [Moonlight Embedded launch request](https://github.com/moonlight-stream/moonlight-embedded/blob/33142e58ebd576085a076f4ce24881d20b3c4ef5/libgamestream/client.c) · [Vibepollo mode handling](https://github.com/Nonary/Vibepollo/blob/c286d08628ea059d013e94c65869e4260576d2d0/src/nvhttp.cpp#L3041-L3070) · [RG34XX-SP evidence](HARDWARE.md)
+Moonlight Embedded sends the requested width and height in the GameStream launch or resume mode. The pinned Vibepollo build parses those values and can apply a paired-client display override afterward. Live RG34XX-SP runs verified that 640 × 480 and 768 × 432 requests produced decoded frames at the requested sizes. Verify the Windows virtual-display mode separately from the decoded frame size. Sustained frame rate under continuous motion also remains unverified. [Moonlight Embedded launch request](https://github.com/moonlight-stream/moonlight-embedded/blob/33142e58ebd576085a076f4ce24881d20b3c4ef5/libgamestream/client.c) · [Vibepollo mode handling](https://github.com/Nonary/Vibepollo/blob/c286d08628ea059d013e94c65869e4260576d2d0/src/nvhttp.cpp#L3041-L3070) · [RG34XX-SP evidence](HARDWARE.md)
 
 ## Phase 6 package provenance
 

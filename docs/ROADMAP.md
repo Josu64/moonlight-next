@@ -97,6 +97,7 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Repeat Windows shutdown with the exit chord on the updated Pak. The engine exited about three seconds after the first observed HTTPS connection attempt, and the handheld returned to the saved PC list. [Host shutdown recovery](RESEARCH.md#host-shutdown-recovery)
 - [x] Verify all preset and scaling combinations with synthetic video on the RG34XX-SP. [Display check](HARDWARE.md)
 - [x] Verify a live 640 × 480 stream decodes at the requested size and shows side bars with **Fit Height** on the RG34XX-SP. [Display check](HARDWARE.md)
+- [x] Verify a live 768 × 432 stream decodes at the requested size with **Fit Width** on the RG34XX-SP. [Display check](HARDWARE.md)
 - [ ] Verify the requested virtual-display modes and sustained live performance for the new presets on the RG34XX-SP and other target H700 models. [Streaming settings checks](BUILD.md#verify-streaming-settings)
 
 ## Open questions in priority order
