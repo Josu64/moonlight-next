@@ -322,6 +322,17 @@ On overflow, the client discards the pending SDL playback queue and enqueues the
 
 In the December 3 live check with Moonlight Preview 0.0.9, the tester played the synchronized flash-and-tone clip, walked into the weak Wi-Fi spot, and returned to good coverage. He reported that the picture and sound cut out and resumed in sync, avoiding the earlier observed 4–5 second wait for audio after returning. The log showed one 278.67-second Desktop stream at 720 × 480, 60 FPS requested, and 4 Mbps, with 511 video sequence gaps, four audio concealment blocks, and 31 SDL queue resets across the session. The pending software queue peaked at 32,640 bytes (170 ms). The stream later ended cleanly and Vibepollo acknowledged the disconnect. The sync judgment was subjective and the reset count covers the full run. Relevant lines are in `build/phase6/av-sync/live-recovery-01.log`.
 
+### Comparing playback periods on the RG34XX-SP
+
+On December 8, 2026, an offline USB fixture used the Moonlight Input Test audio code on the RG34XX-SP with NextUI `39a06de` and the pinned Moonlight Embedded `33142e5` engine. Each pass submitted 600 paced 10 ms Opus silence packets at 48 kHz stereo. Both used the same 32,768-byte SDL queue limit. ALSA reported the requested period and a two-period buffer in both passes.
+
+| Negotiated period | ALSA buffer capacity | SDL queue p50 after enqueue | SDL queue p95 after enqueue |
+| --- | --- | --- | --- |
+| 4,096 samples | 8,192 samples | 52 ms | 91 ms |
+| 1,024 samples | 2,048 samples | 21 ms | 30 ms |
+
+Both passes decoded all 600 blocks with zero SDL queue errors or resets. The ALSA status snapshots all reported `RUNNING`. The SDL queue estimates use the pending bytes sampled just before enqueue plus the submitted block. Acoustic delay, audible underruns, and stability during a live stream still need testing. The log is under ignored `build/controller-probe/audio-bench.iRph0n`.
+
 ## RG34XX-SP lid close and wake
 
 On December 3, 2026, Moonlight Preview 0.0.10 ran on NextUI `NextUI-20261013-0` (`39a06de`), Linux 4.9.170, with Moonlight Embedded `33142e5` plus the local patches and Vibepollo 2.18.9 (`c286d08`). The Desktop test used 720 × 480 at 60 FPS, 4 Mbps H.264, Cedar planar, VSync off, and regular input scheduling. The tester closed the lid with USB unplugged and reported the Windows app list after wake. The handheld log recorded lid detection, transport disconnection and host Desktop termination before the NextUI helper ran. The kernel recorded suspend entry and exit, and the helper returned successfully. The paired host reported `SUNSHINE_SERVER_FREE` and `currentgame=0` before the next Desktop launch.
