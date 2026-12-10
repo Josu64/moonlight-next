@@ -26,7 +26,7 @@ A separate headless test sent `SIGKILL` to the USB-staged decoder after 600 fram
 
 After a live Desktop engine was killed, the RG34XX-SP's ALSA card 0 `audiocodec` closed PCM playback while the `digital volume` control remained at 63/63. After a second stream ended normally the control read 22/63, and the idle mixer fingerprint matched the pre-test value. The 0.0.12 repeat restored 22/63 immediately after the forced exit, before reconnecting. [Live Desktop crash results](BENCHMARKS.md#live-desktop-engine-crash)
 
-An offline probe on NextUI `39a06de` confirmed the internal ALSA codec accepts a 1,024-sample playback period with a 2,048-sample buffer at 48 kHz stereo. Moonlight Input Test also negotiated the original 4,096-sample period with an 8,192-sample buffer on the same device. [Playback period comparison](BENCHMARKS.md#comparing-playback-periods-on-the-rg34xx-sp)
+An offline probe on NextUI `39a06de` confirmed the internal ALSA codec accepts a 1,024-sample playback period with a 2,048-sample buffer at 48 kHz stereo. The original 4,096-sample period negotiated an 8,192-sample buffer on the same device. [Playback period comparison](BENCHMARKS.md#comparing-playback-periods-on-the-rg34xx-sp)
 
 The installed SDL 2.28.5 (`SDL-2.28.5-gd4a7d7503`) Mali video driver and OpenGL ES 2 renderer advertise native NV12. A USB-staged 720 × 480 test uploaded a synthetic color pattern with a 736-byte stride using NV12 and planar YV12. The two ARGB8888 renderer readbacks matched across all 1,382,400 bytes. The test compared renderer output on the installed firmware. [SDL NV12 upload API](https://wiki.libsdl.org/SDL2/SDL_UpdateNVTexture)
 
@@ -62,9 +62,9 @@ On the same build, the tester streamed Steam Big Picture with Cedar and pressed 
 
 ### Steam Big Picture controller input investigation
 
-On December 8, 2026, the tester reported that Steam Big Picture ignored gamepad input on the RG34XX-SP running Moonlight Next 0.2.0 and NextUI `39a06de`. The D-pad worked in Moonlight’s local menu, and mouse mode and the Alt+Tab shortcut worked remotely. A separate **Moonlight Input Test** Pak reproduced the report with 768 × 432 at 60 FPS, 12 Mbps, Stretch, FFmpeg, and the dedicated evdev reader. The instrumented Moonlight Embedded `33142e5` engine advertised one controller, registered it after connection, and handed 133 gamepad state changes to the client transport. The trace includes D-pad and face-button edges and three Guide presses. Paired Vibepollo status confirmed controller input was allowed. In a follow-up with the Input Test stream active, the tester opened Windows `joy.cpl` and observed no connected controller. The filtered client trace is under ignored `build/controller-probe/session.c1jqO6/`.
+On December 8, 2026, the tester reported that Steam Big Picture ignored gamepad input on the RG34XX-SP running Moonlight Next 0.2.0 and NextUI `39a06de`. The D-pad worked in Moonlight’s local menu, and mouse mode and the Alt+Tab shortcut worked remotely. An instrumented build reproduced the report with 768 × 432 at 60 FPS, 12 Mbps, Stretch, FFmpeg, and the dedicated evdev reader. The Moonlight Embedded `33142e5` engine advertised one controller, registered it after connection, and handed 133 gamepad state changes to the client transport. The trace includes D-pad and face-button edges and three Guide presses. Paired Vibepollo status confirmed controller input was allowed. During a follow-up stream, the tester opened Windows `joy.cpl` and observed no connected controller. The filtered client trace is under ignored `build/controller-probe/session.c1jqO6/`.
 
-Resetting Vibepollo restored gamepad input. The tester confirmed it worked in both Moonlight Next 0.2.0 and Moonlight Input Test after the reset. The underlying host-side cause remains unknown.
+Resetting Vibepollo restored gamepad input. The tester confirmed it worked in both Moonlight Next 0.2.0 and the instrumented build after the reset. The underlying host-side cause remains unknown.
 
 ### Live Windows shutdown from Steam Big Picture
 

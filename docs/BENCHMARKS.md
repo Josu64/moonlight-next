@@ -324,7 +324,7 @@ In the December 3 live check with Moonlight Preview 0.0.9, the tester played the
 
 ### Comparing playback periods on the RG34XX-SP
 
-On December 8, 2026, an offline USB fixture used the Moonlight Input Test audio code on the RG34XX-SP with NextUI `39a06de` and the pinned Moonlight Embedded `33142e5` engine. Each pass submitted 600 paced 10 ms Opus silence packets at 48 kHz stereo. Both used the same 32,768-byte SDL queue limit. ALSA reported the requested period and a two-period buffer in both passes.
+On December 8, 2026, an offline USB fixture exercised the SDL audio path on the RG34XX-SP with NextUI `39a06de` and the pinned Moonlight Embedded `33142e5` engine. Each pass submitted 600 paced 10 ms Opus silence packets at 48 kHz stereo. Both used the same 32,768-byte SDL queue limit. ALSA reported the requested period and a two-period buffer in both passes.
 
 | Negotiated period | ALSA buffer capacity | SDL queue p50 after enqueue | SDL queue p95 after enqueue |
 | --- | --- | --- | --- |
@@ -335,7 +335,7 @@ Both passes decoded all 600 blocks with zero SDL queue errors or resets. The ALS
 
 ### Live playback period comparison
 
-The tester tested both periods by listening on the RG34XX-SP. The tester reported essentially no perceptible audio lag at 1,024 samples, little audible quality difference, and occasional garbles that seemed roughly as frequent with both periods. The Input Test logs confirmed that both completed sessions used 720 × 480, 60 FPS requested, 8 Mbps, queued Cedar, and 48 kHz stereo through SDL/ALSA.
+The tester tested both periods by listening on the RG34XX-SP. He reported essentially no perceptible audio lag at 1,024 samples, little audible quality difference, and occasional garbles that seemed roughly as frequent with both periods. The engine logs confirmed that both completed sessions used 720 × 480, 60 FPS requested, 8 Mbps, queued Cedar, and 48 kHz stereo through SDL/ALSA.
 
 | Negotiated period | Session duration | SDL queue p50 | SDL queue p95 | Logged ALSA underruns |
 | --- | --- | --- | --- | --- |
