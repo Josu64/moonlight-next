@@ -48,7 +48,13 @@ The installed RG34XX-SP launcher exports `DEVICE=rg34xxsp`. With the lid open, `
 
 The December 5 test also observed kernel suspend and resume with USB ADB attached. The NextUI helper printed a permission warning for `mcu_pwr` and completed the suspend cycle. The frontend reopened and recovered the app list after wake. [Big Picture lid and wake results](BENCHMARKS.md#rg34xx-sp-lid-close-and-wake)
 
-On December 10, 2026, the 0.2.2 Moonlight Test power-button build used Moonlight Embedded `33142e5` on the RG34XX-SP. A USB-staged fixture opened the `axp2202-pek` power device read-only and selected its monotonic event clock. Simulated events checked short release, long hold, autorepeat, and recovery after lost events. A separate fixture exercised the idle SDL loop and a simultaneous transport loss. Mock host replies verified the same Desktop cleanup and resumable game behavior as lid close. A macOS frontend fixture called the mock suspend helper with an open lid for power and kept the existing lid recheck. Physical suspend and wake are pending. [Live test procedure](BUILD.md#live-power-button-test)
+### Power-button suspend and wake
+
+On December 10, 2026, the 0.2.2 Moonlight Test power-button build used Moonlight Embedded `33142e5` on the RG34XX-SP. A USB-staged fixture opened the `axp2202-pek` power device read-only and selected its monotonic event clock. Simulated events checked short release, long hold, autorepeat, and recovery after lost events. A separate fixture exercised the idle SDL loop and a simultaneous transport loss. Mock host replies verified the same Desktop cleanup and resumable game behavior as lid close. A macOS frontend fixture called the mock suspend helper with an open lid for power and kept the existing lid recheck. [Live test procedure](BUILD.md#live-power-button-test)
+
+In the live Desktop check on the same day, Moonlight Test `378d459` requested 720 × 480 at 60 FPS and 8 Mbps with the dedicated evdev reader. The engine logged a power-button release, host confirmation of session end, and exit status 24. After USB reconnected, the helper log showed a successful first suspend attempt and a clean return. Kernel suspend entry and exit were 9.9 seconds apart. The tester saw picture and audio return to the PC and the handheld reconnect to the app list. A fresh `frontend-test-check` retrieved four apps. Filtered evidence is under ignored `build/power-suspend/`.
+
+### Controller timing
 
 For the Phase 4 software trace, a read-only input probe on the same firmware matched the `ANBERNIC-keys` joystick's button 0 to `BTN_SOUTH` (304) and confirmed that its evdev interface accepts `EVIOCSCLOCKID` with `CLOCK_MONOTONIC`. The trace opens that input device by name.
 
