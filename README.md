@@ -1,6 +1,6 @@
 # Moonlight Next
 
-Moonlight Next is a native Moonlight-compatible game-streaming Pak for NextUI on Anbernic H700 handhelds. The current build is **0.3.1**. Development and live streaming tests have focused on the **RG34XX-SP** with **Vibepollo on Windows**.
+Moonlight Next is a native Moonlight-compatible game-streaming Pak for NextUI on Anbernic H700 handhelds. The current build is **0.3.2**. Development and live streaming tests have focused on the **RG34XX-SP** with **Vibepollo on Windows**.
 
 The default stream requests **720 × 480 at 60 FPS**, H.264, and 8 Mbps. The install archive uses FFmpeg. A development install with the local Cedar runtime can use hardware decoding at 720 × 480 and 60 FPS, with FFmpeg fallback. [Hardware and testing notes](docs/HARDWARE.md) · [Build and deployment](docs/BUILD.md)
 
