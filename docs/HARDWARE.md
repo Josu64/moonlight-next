@@ -60,6 +60,8 @@ The live **Resume** pass used Moonlight Test `2779656` on the RG34XX-SP running 
 
 The live **End** pass used the same build, device, reader, and Steam Big Picture entry with the saved PC set to **End**. The engine logged host confirmation of session end before the NextUI helper suspended the handheld. After wake, paired HTTPS status reported `currentgame=0` and `SUNSHINE_SERVER_FREE`. ADB showed no streaming engine, and the tester confirmed the app list returned. Filtered evidence is under ignored `build/session-on-sleep/`.
 
+The tester confirmed the follow-up Moonlight Test build `b06d745` returned directly to Apps on wake with **End**. The preceding frontend fixture verified that both Power and lid sleep kept the selected app and sent no app-list request.
+
 ### Controller timing
 
 For the Phase 4 software trace, a read-only input probe on the same firmware matched the `ANBERNIC-keys` joystick's button 0 to `BTN_SOUTH` (304) and confirmed that its evdev interface accepts `EVIOCSCLOCKID` with `CLOCK_MONOTONIC`. The trace opens that input device by name.
