@@ -73,7 +73,7 @@ static const struct {
     struct keyboard_key keys[KEY_COLS];
 } keyboard_rows[] = {
     { MODIFIER_KEYS + 1, { { .label = "Ctrl" }, { .label = "Alt" }, { .label = "Shift" },
-                          { .label = "Win" }, { .label = "Add shortcut" } } },
+                          { .label = "Win" }, { .label = "Finish shortcut" } } },
     { 12, { { "F1", 0x70, 0 }, { "F2", 0x71, 0 }, { "F3", 0x72, 0 }, { "F4", 0x73, 0 },
             { "F5", 0x74, 0 }, { "F6", 0x75, 0 }, { "F7", 0x76, 0 }, { "F8", 0x77, 0 },
             { "F9", 0x78, 0 }, { "F10", 0x79, 0 }, { "F11", 0x7a, 0 }, { "F12", 0x7b, 0 } } },
@@ -93,7 +93,7 @@ static const struct {
            { "Enter", 0x0d, 0 }, { "Esc", 0x1b, 0 }, { "Delete", 0x2e, 0 } } },
 };
 
-enum { KEY_ROWS = SDL_arraysize(keyboard_rows), TEXT_ROW = 3 };
+enum { KEY_ROWS = SDL_arraysize(keyboard_rows), MODIFIER_ROW = 0, TEXT_ROW = 3 };
 
 struct draft_entry {
     const struct keyboard_key *key;
@@ -481,7 +481,7 @@ static int draft_item_end(int start)
     return end;
 }
 
-static void add_shortcut(void)
+static void finish_shortcut(void)
 {
     struct keyboard_draft *draft = &overlay.keyboard;
     if (!draft->pending) {
@@ -505,11 +505,11 @@ static void add_keyboard_key(void)
 {
     struct keyboard_draft *draft = &overlay.keyboard;
     const struct keyboard_key *key = &keyboard_rows[overlay.row].keys[overlay.column];
-    if (overlay.row == 0) {
+    if (overlay.row == MODIFIER_ROW) {
         if (overlay.column < MODIFIER_KEYS)
             draft->modifiers ^= shortcut_modifiers[overlay.column].mask;
         else
-            add_shortcut();
+            finish_shortcut();
         return;
     }
     if (!key->vk) {
@@ -605,7 +605,7 @@ static void send_keyboard_draft(void)
             draft->notice = "Choose a key for the shortcut.";
             return;
         }
-        add_shortcut();
+        finish_shortcut();
     }
     if (!draft->count)
         return;
@@ -664,6 +664,11 @@ static void navigate_keyboard(SDL_GameControllerButton button)
         delete_keyboard_entry();
         overlay.draft_dirty = true;
         break;
+    case SDL_CONTROLLER_BUTTON_Y:
+        overlay.keyboard.notice = NULL;
+        finish_shortcut();
+        overlay.draft_dirty = true;
+        break;
     case SDL_CONTROLLER_BUTTON_START:
         overlay.keyboard.notice = NULL;
         send_keyboard_draft();
@@ -673,8 +678,11 @@ static void navigate_keyboard(SDL_GameControllerButton button)
         return;
     }
     if (overlay.row != row) {
+        int units = columns + (row == MODIFIER_ROW);
+        int center = 2 * overlay.column + 1 + (row == MODIFIER_ROW && overlay.column == MODIFIER_KEYS);
         int new_columns = keyboard_rows[overlay.row].columns;
-        overlay.column = SDL_min((2 * overlay.column + 1) * new_columns / (2 * columns), new_columns - 1);
+        int new_units = new_columns + (overlay.row == MODIFIER_ROW);
+        overlay.column = SDL_min(center * new_units / (2 * units), new_columns - 1);
     }
     overlay.dirty = true;
 }
@@ -735,11 +743,11 @@ static void draw_color(SDL_Color color)
     SDL_SetRenderDrawColor(overlay.renderer, color.r, color.g, color.b, color.a);
 }
 
-static void draw_pill(SDL_Rect rect, SDL_Color color)
+static void draw_rounded_rect(SDL_Rect rect, int radius, SDL_Color color)
 {
     if (rect.w <= 0 || rect.h <= 0)
         return;
-    int radius = SDL_min(rect.w, rect.h) / 2;
+    radius = SDL_min(radius, SDL_min(rect.w, rect.h) / 2);
     SDL_Rect rows[rect.h];
     for (int y = 0; y < rect.h; ++y) {
         float dy = SDL_max(0.0f, radius - SDL_min(y, rect.h - 1 - y) - 0.5f);
@@ -748,6 +756,11 @@ static void draw_pill(SDL_Rect rect, SDL_Color color)
     }
     draw_color(color);
     SDL_RenderFillRects(overlay.renderer, rows, rect.h);
+}
+
+static void draw_pill(SDL_Rect rect, SDL_Color color)
+{
+    draw_rounded_rect(rect, rect.h / 2, color);
 }
 
 static void draw_hardware_indicator(void)
@@ -989,8 +1002,9 @@ static void prepare_draft_preview(int width)
             append_shortcut_preview(preview, sizeof(preview), draft->entries + draft->count,
                                     draft->pending, draft->modifiers);
     }
-    if (!preview[0])
-        SDL_strlcpy(preview, "Draft is empty", sizeof(preview));
+    bool placeholder = !preview[0];
+    if (placeholder)
+        SDL_strlcpy(preview, "Enter input", sizeof(preview));
 
     char fitted[sizeof(overlay.draft_preview.text)];
     size_t length = strlen(preview);
@@ -1001,24 +1015,24 @@ static void prepare_draft_preview(int width)
         if (TTF_SizeUTF8(overlay.font, fitted, &measured, NULL) != 0 || measured <= width)
             break;
     }
-    prepare_label(&overlay.draft_preview, overlay.font, fitted, overlay.text);
+    prepare_label(&overlay.draft_preview, overlay.font, fitted, placeholder ? rgb(0xbdbdbd) : overlay.text);
 }
 
 static void draw_keyboard(int width, int height, int pad, int footer_y)
 {
+    int margin = pad / 3;
     int preview_y = 2 * pad + height / 10;
-    SDL_Rect preview = { pad, preview_y, width - 2 * pad, height / 11 };
-    int inset = pad / 2;
-    prepare_draft_preview(preview.w - 2 * inset);
-    draw_pill(preview, overlay.background);
-    draw_label(&overlay.draft_preview,
-               (SDL_Rect){ preview.x + inset, preview.y, preview.w - 2 * inset, preview.h }, false);
+    SDL_Rect panel = { pad, preview_y - margin, width - 2 * pad, footer_y - preview_y };
+    SDL_Rect preview = { panel.x + margin, preview_y, panel.w - 2 * margin, height / 11 };
+    draw_rounded_rect(panel, pad / 2, rgb(0));
+    prepare_draft_preview(preview.w);
+    draw_label(&overlay.draft_preview, preview, false);
 
-    int top = preview.y + preview.h + pad / 3;
-    int row_height = (footer_y - top - pad / 3) / KEY_ROWS;
+    int top = preview.y + preview.h + margin;
+    int row_height = (panel.y + panel.h - margin - top) / KEY_ROWS;
     for (int y = 0; y < KEY_ROWS; ++y) {
         int columns = keyboard_rows[y].columns;
-        int step = (width - 2 * pad) / columns;
+        int step = preview.w / (columns + (y == MODIFIER_ROW));
         for (int x = 0; x < columns; ++x) {
             const struct keyboard_key *key = &keyboard_rows[y].keys[x];
             struct label *label = &overlay.items[y * KEY_COLS + x];
@@ -1032,12 +1046,14 @@ static void draw_keyboard(int width, int height, int pad, int footer_y)
                 text = character;
             }
             bool selected = x == overlay.column && y == overlay.row;
-            bool shortcut_active = y == 0 && x == MODIFIER_KEYS && composing_shortcut();
-            bool active = y == 0 && x < MODIFIER_KEYS &&
+            bool finish_key = y == MODIFIER_ROW && x == MODIFIER_KEYS;
+            bool shortcut_active = finish_key && composing_shortcut();
+            bool active = y == MODIFIER_ROW && x < MODIFIER_KEYS &&
                           (overlay.keyboard.modifiers & shortcut_modifiers[x].mask);
             if (y == KEY_ROWS - 1 && !key->vk)
                 active = overlay.keyboard.shift_text;
-            SDL_Rect cell = { pad + x * step + 3, top + y * row_height + 2, step - 6, row_height - 4 };
+            SDL_Rect cell = { preview.x + x * step + 3, top + y * row_height + 2,
+                              (finish_key ? 2 * step : step) - 6, row_height - 4 };
             if (selected)
                 draw_pill(cell, overlay.highlight);
             if (shortcut_active) {
