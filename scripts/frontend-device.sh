@@ -78,7 +78,7 @@ trap 'exit 143' TERM HUP
 source_pak="$local_stage/pak"
 mkdir -p "$source_pak/bin"
 install -m 755 "$root/phase5/launch.sh" "$root/phase5/engine.sh" "$source_pak/"
-cp "$root/phase5/pak.json" "$source_pak/"
+cp "$root/pak.json" "$source_pak/"
 if [ "$action" = test-deploy ]; then
     python3 -c '
 import json
@@ -108,27 +108,42 @@ if [ "$action" != package ] && [ -d "$vendor" ]; then
     done < "$manifest"
 fi
 
-archive="$local_stage/pak.tar.gz"
 if [ "$action" = package ]; then
-    version=$(python3 -c '
+    filename=$(python3 -c '
 import json
 import re
 import sys
 with open(sys.argv[1]) as metadata:
-    version = json.load(metadata)["version"]
-if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+    pak = json.load(metadata)
+if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", pak["version"]):
     sys.exit("Invalid Pak version")
-print(version)
+filename = pak["release_filename"]
+if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.zip", filename):
+    sys.exit("Invalid Pak release filename")
+print(filename)
 ' "$source_pak/pak.json")
     cp "$runtime/build-packages.txt" "$source_pak/licenses/build-packages.txt"
-    mv "$source_pak" "$local_stage/$pak_name"
-    COPYFILE_DISABLE=1 tar -chzf "$archive" -C "$local_stage" "$pak_name"
-    package="$root/build/Moonlight-Next-$version-h700.tar.gz"
-    mv -f "$archive" "$package"
+    python3 - "$source_pak" "$local_stage/$filename" <<'PY'
+import os
+from pathlib import Path
+import sys
+from zipfile import ZIP_DEFLATED, ZipFile
+
+root = Path(sys.argv[1])
+with ZipFile(sys.argv[2], "w", compression=ZIP_DEFLATED) as archive:
+    for directory, subdirectories, filenames in os.walk(root, followlinks=True):
+        subdirectories.sort()
+        for filename in sorted(filenames):
+            path = Path(directory) / filename
+            archive.write(path, path.relative_to(root).as_posix())
+PY
+    package="$root/build/$filename"
+    mv -f "$local_stage/$filename" "$package"
     shasum -a 256 "$package"
     exit
 fi
 
+archive="$local_stage/pak.tar.gz"
 COPYFILE_DISABLE=1 tar -chzf "$archive" -C "$local_stage" pak
 checksum=$(shasum -a 256 "$archive")
 candidate=$(device_shell "mktemp -d '$tools/.moonlight-next.XXXXXX'")

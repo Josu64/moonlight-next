@@ -239,7 +239,7 @@ The tester observed that when a stream starts from the console, the open NextUI 
 
 1. Run `rtk proxy make frontend-test-deploy` to build and install **Moonlight Test** alongside Moonlight Next over USB ADB. Rerun it to refresh the test build after exiting Moonlight. Both Paks use the same source and launcher. Moonlight Test stores its settings and pairing identity under `$USERDATA_PATH/MoonlightTest` and writes `$LOGS_PATH/moonlight-test.txt`. Pair the test client separately the first time.
 2. Launch **Tools → Moonlight Test** for UI and overlay checks, **B**, **M**, volume, power, and any button chord. Check both SDL and the dedicated evdev reader when a change affects both paths. Use the console with Developer open only for quick checks of ordinary gameplay inputs. Follow the [ready handshake](../AGENTS.md#hands-on-testing) for each pass that needs the tester.
-3. Once the full batch passes in **Moonlight Test**, bump the version once in `phase5/pak.json` and deploy the entire batch to **Moonlight Next**. Smoke-test the normal Tools launch, streaming, and return to NextUI.
+3. Once the full batch passes in **Moonlight Test**, bump the version once in the root `pak.json` and deploy the entire batch to **Moonlight Next**. Smoke-test the normal Tools launch, streaming, and return to NextUI.
 
 Use `rtk proxy make frontend-test-check` for an unattended check of the test profile and `rtk proxy make frontend-test-logs` to read the latest test launch log over ADB.
 
@@ -274,7 +274,7 @@ adb shell 'rm -f /mnt/SDCARD/.userdata/h700/Moonlight/enable-experimental-contro
 
 ### Local install archive
 
-For archive testing, `rtk proxy make frontend-package` builds `build/Moonlight-Next-<version>-h700.tar.gz` and prints its SHA-256. Extract the archive and copy the whole **Moonlight Next.pak** directory into **Tools/h700** on a NextUI card. Open **Tools → Moonlight Next** and use **Add PC** if the card has no saved host. Use the [USB ADB workflow](#moonlight-next-frontend) for private installs. [NextUI tool Pak layout](https://github.com/LoveRetro/NextUI/blob/39a06deadfdd2bd08209208ff40752c8e51a449d/PAKS.md)
+`rtk proxy make frontend-package` builds `build/Moonlight.Next.pak.zip` and prints its SHA-256. The ZIP contains the Pak files at its root, with the same `pak.json` as the repository. Its filename matches `release_filename`, and the GitHub release tag matches `version`. For a manual install, extract the ZIP into `Tools/h700/Moonlight Next.pak` on a NextUI card, then open **Tools → Moonlight Next**. Use the [USB ADB workflow](#moonlight-next-frontend) for development installs. [Pak Store release conventions](https://github.com/LoveRetro/nextui-pak-store#i-want-my-pak-in-pak-store)
 
 The archive contains the two ARM64 executables, their bundled shared libraries, the controller database, and license notices. It uses FFmpeg on a clean installation. Local Cedar libraries, installed firmware files, paired hosts, pairing keys, and diagnostics are omitted. Copy the Pak directory as a unit so its executable files and matching libraries stay together.
 

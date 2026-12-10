@@ -1,12 +1,12 @@
 # Moonlight Next
 
-Moonlight Next is a native Moonlight-compatible game-streaming Pak for NextUI on Anbernic H700 handhelds. The current build is **0.3.0**. Development and live streaming tests have focused on the **RG34XX-SP** with **Vibepollo on Windows**.
+Moonlight Next is a native Moonlight-compatible game-streaming Pak for NextUI on Anbernic H700 handhelds. The current build is **0.3.1**. Development and live streaming tests have focused on the **RG34XX-SP** with **Vibepollo on Windows**.
 
 The default stream requests **720 × 480 at 60 FPS**, H.264, and 8 Mbps. The install archive uses FFmpeg. A development install with the local Cedar runtime can use hardware decoding at 720 × 480 and 60 FPS, with FFmpeg fallback. [Hardware and testing notes](docs/HARDWARE.md) · [Build and deployment](docs/BUILD.md)
 
 ## Install and pair
 
-1. Extract `Moonlight-Next-0.3.0-h700.tar.gz` and copy the entire **Moonlight Next.pak** folder into **Tools/h700/** on your NextUI SD card.
+1. Download `Moonlight.Next.pak.zip` from the GitHub release. In `Tools/h700/` on your NextUI SD card, create a folder named `Moonlight Next.pak` and extract the ZIP contents into it. `launch.sh` and `pak.json` belong directly inside that folder.
 2. On the handheld, open **Tools → Moonlight Next → Add PC**. Choose your streaming PC on the same network or use **Enter address** to enter its IPv4 address or hostname.
 3. Enter the PIN shown on the handheld in your streaming host’s pairing page. On Vibepollo, use the **PIN** page and enable **Launch applications** for the paired client in **Client Management** if needed.
 4. Select the saved PC and choose an app to start streaming. Press **B** to go back through the menus.

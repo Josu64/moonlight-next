@@ -1,0 +1,14 @@
+{
+  "name": "Moonlight Next",
+  "version": "v0.3.1",
+  "type": "TOOL",
+  "description": "Find PCs, pair, and stream apps",
+  "author": "Josu64",
+  "repo_url": "https://github.com/Josu64/moonlight-next",
+  "release_filename": "Moonlight.Next.pak.zip",
+  "platforms": ["h700"],
+  "launch": "launch.sh",
+  "changelog": {
+    "v0.3.1": "Adds a keyboard composer with M + L1, configurable session behavior on sleep, and in-stream volume and brightness indicators."
+  }
+}
