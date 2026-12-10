@@ -18,7 +18,8 @@ extern char **environ;
 enum {
     APP_LIMIT = 128, HOST_UNPAIRED = 3,
     SESSION_END_FAILED = 20, SESSION_LID_CLOSED = 21, SESSION_LID_END_FAILED = 22,
-    SESSION_CONNECTION_ENDED = 23, SESSION_POWER_SLEEP = 24, SESSION_POWER_END_FAILED = 25
+    SESSION_CONNECTION_ENDED = 23, SESSION_POWER_SLEEP = 24, SESSION_POWER_END_FAILED = 25,
+    SESSION_NOT_RESUMABLE = 26
 };
 
 struct app_catalog {
@@ -236,7 +237,12 @@ static void export_stream_theme(void)
     setenv("MOONLIGHT_OVERLAY_CLOCK_24H", ap__read_nextui_setting_int("clock24h", 1) ? "1" : "0", 1);
 }
 
-static int stream_app(struct moonlight_host *host, char *title)
+static bool end_session_on_sleep(const struct moonlight_host *host)
+{
+    return host->settings.values[STREAM_SESSION_ON_SLEEP] == SESSION_ON_SLEEP_END;
+}
+
+static int stream_app(struct moonlight_host *host, char *title, bool resume)
 {
     static const char *const resolution_args[] = {
         [RESOLUTION_720X480] = "720x480",
@@ -263,7 +269,7 @@ static int stream_app(struct moonlight_host *host, char *title)
                          ? "nintendo" : "xbox";
     const char *audio_period = host->settings.values[STREAM_AUDIO_PERIOD] == AUDIO_PERIOD_LOW_LATENCY
                                 ? "1024" : "4096";
-    char *argv[] = { (char *)engine, "stream", host->address, port, title, bitrate,
+    char *argv[] = { (char *)engine, resume ? "resume" : "stream", host->address, port, title, bitrate,
                      host->settings.values[STREAM_VSYNC] ? "1" : "0",
                      host->settings.values[STREAM_DECODER] ? "ffmpeg" : "auto",
                      host->settings.values[STREAM_INPUT_BEFORE_RENDER] ? "1" : "0",
@@ -271,7 +277,7 @@ static int stream_app(struct moonlight_host *host, char *title)
                      dedicated_reader_enabled(&host->settings) ? "1" : "0", (char *)layout,
                      (char *)resolution_args[host->settings.values[STREAM_RESOLUTION]],
                      (char *)scaling_args[host->settings.values[STREAM_SCALING]],
-                     (char *)audio_period, NULL };
+                     (char *)audio_period, end_session_on_sleep(host) ? "1" : "0", NULL };
     int status = run_command(argv);
     fprintf(stderr, "Stream exited with status %d.\n", status);
     if (status == -1 && playback_gain >= 0) {
@@ -338,31 +344,38 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
     options.footer = footer;
     options.footer_count = SDL_arraysize(footer);
     options.help_text = "Tap M during a stream for controls or to end the session.";
+    bool resume = false;
     while (true) {
-        for (int i = 0; i < catalog->count; ++i)
-            items[i].label = catalog->titles[i];
-        options.item_count = catalog->count;
-        options.initial_index = selected >= 0 ? selected : 0;
-        ap_list_result choice;
-        if (ap_list(&options, &choice) != AP_OK || choice.selected_index < 0 ||
-            choice.selected_index >= catalog->count)
-            return 0;
-        selected = choice.selected_index;
-        options.visible_start_index = choice.visible_start_index;
-        if (preview)
-            continue;
+        if (!resume) {
+            for (int i = 0; i < catalog->count; ++i)
+                items[i].label = catalog->titles[i];
+            options.item_count = catalog->count;
+            options.initial_index = selected >= 0 ? selected : 0;
+            ap_list_result choice;
+            if (ap_list(&options, &choice) != AP_OK || choice.selected_index < 0 ||
+                choice.selected_index >= catalog->count)
+                return 0;
+            selected = choice.selected_index;
+            options.visible_start_index = choice.visible_start_index;
+            if (preview)
+                continue;
+        }
 
         ap_process_opts checking = { .message = connecting_to_pc };
         const char *heading = reconnecting_to_pc;
         int result = 0;
-        if (ap_process_message(&checking, quick_host_status, catalog->host) == 0) {
+        bool resume_after_wake = false;
+        if (resume || ap_process_message(&checking, quick_host_status, catalog->host) == 0) {
             export_stream_theme();
             ap_quit();
-            result = stream_app(catalog->host, catalog->titles[selected]);
+            result = stream_app(catalog->host, catalog->titles[selected], resume);
             bool lid_closed = result == SESSION_LID_CLOSED || result == SESSION_LID_END_FAILED;
             bool power_sleep = result == SESSION_POWER_SLEEP || result == SESSION_POWER_END_FAILED;
             bool suspend_requested = lid_closed || power_sleep;
             int sleep_status = (power_sleep || (lid_closed && lid_is_closed())) ? suspend_handheld() : 0;
+            resume_after_wake = sleep_status == 0 &&
+                (result == SESSION_LID_CLOSED || result == SESSION_POWER_SLEEP) &&
+                !end_session_on_sleep(catalog->host);
             if (!start_ui(config))
                 return -1;
             if (sleep_status != 0)
@@ -370,6 +383,8 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
 
             if (result == SESSION_CONNECTION_ENDED || result < 0)
                 heading = "Stream disconnected";
+            else if (resume && result != 0 && !suspend_requested && result != SESSION_END_FAILED)
+                heading = "Couldn't resume stream";
             else if (!suspend_requested && result != 0 && result != SESSION_END_FAILED)
                 heading = "Couldn't start stream";
             else if (!suspend_requested)
@@ -385,11 +400,12 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
         selected = refreshed_index >= 0 ? refreshed_index : find_app(&refreshed, "Desktop");
         free_catalog(catalog);
         *catalog = refreshed;
+        resume = resume_after_wake && refreshed_index >= 0;
 
-        if (result == SESSION_END_FAILED)
+        if (result == SESSION_END_FAILED || result == SESSION_LID_END_FAILED || result == SESSION_POWER_END_FAILED)
             show_message("The PC did not confirm that the session ended.");
-        else if (result == SESSION_LID_END_FAILED || result == SESSION_POWER_END_FAILED)
-            show_message("The PC did not confirm that the Desktop session ended.");
+        else if (result == SESSION_NOT_RESUMABLE || (resume_after_wake && !resume))
+            show_message("The session is no longer available to resume.");
     }
 }
 
@@ -950,7 +966,8 @@ static int check_apps(struct host_list *saved)
     printf("Saved PCs: %d. Host %s returned %d app(s).\n",
            saved->count, catalog.host->address, catalog.count);
     printf("Streaming settings: %u kbps, VSync %s, decoder %s, input before render %s, "
-           "NV12 %s, dedicated reader %s, controller layout %s, resolution %s, scaling %s, audio period %s.\n",
+           "NV12 %s, dedicated reader %s, controller layout %s, resolution %s, scaling %s, audio period %s, "
+           "session on sleep %s.\n",
            catalog.host->settings.values[STREAM_BITRATE],
            catalog.host->settings.values[STREAM_VSYNC] ? "on" : "off",
            catalog.host->settings.values[STREAM_DECODER] ? "FFmpeg" : "auto",
@@ -961,7 +978,9 @@ static int check_apps(struct host_list *saved)
                catalog.host->settings.values[STREAM_CONTROLLER_LAYOUT]],
            stream_setting_definitions[STREAM_RESOLUTION].choices[host.settings.values[STREAM_RESOLUTION]],
            stream_setting_definitions[STREAM_SCALING].choices[host.settings.values[STREAM_SCALING]],
-           stream_setting_definitions[STREAM_AUDIO_PERIOD].choices[host.settings.values[STREAM_AUDIO_PERIOD]]);
+           stream_setting_definitions[STREAM_AUDIO_PERIOD].choices[host.settings.values[STREAM_AUDIO_PERIOD]],
+           stream_setting_definitions[STREAM_SESSION_ON_SLEEP].choices[
+               host.settings.values[STREAM_SESSION_ON_SLEEP]]);
     for (int i = 0; i < catalog.count; ++i)
         puts(catalog.titles[i]);
     int status = result == 0 && catalog.count > 0 ? 0 : 1;

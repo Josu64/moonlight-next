@@ -35,7 +35,7 @@ case "${1:-}" in
             printf 'Restored playback gain after interrupted stream to %s.\n' "$2"
         fi
         ;;
-    stream)
+    stream|resume)
         unset MOONLIGHT_TEST_SECONDS MOONLIGHT_TEST_TRACE CEDARC_H264_PLUGIN MOONLIGHT_TEST_QUEUED
         case "$6" in 0|1) ;; *) exit 2 ;; esac
         case "$7" in auto|ffmpeg) ;; *) exit 2 ;; esac
@@ -53,6 +53,8 @@ case "${1:-}" in
         case "$scaling" in stretch|fit-width|fit-height) ;; *) exit 2 ;; esac
         audio_period=${14:-4096}
         case "$audio_period" in 4096|1024) ;; *) exit 2 ;; esac
+        end_on_sleep=${15:-0}
+        case "$end_on_sleep" in 0|1) ;; *) exit 2 ;; esac
         export SDL_RENDER_VSYNC="$6" MOONLIGHT_CEDAR_UPLOAD=planar
         export MOONLIGHT_INPUT_BEFORE_RENDER="$input_before_render"
         export MOONLIGHT_DEDICATED_READER="$dedicated_reader"
@@ -60,6 +62,10 @@ case "${1:-}" in
         export MOONLIGHT_SCALING_MODE="$scaling"
         export MOONLIGHT_AUDIO_PERIOD="$audio_period"
         export MOONLIGHT_END_SESSION_ON_DISCONNECT=1
+        export MOONLIGHT_END_SESSION_ON_SLEEP="$end_on_sleep" MOONLIGHT_RESUME_ONLY=0
+        if [ "$1" = resume ]; then
+            export MOONLIGHT_RESUME_ONLY=1
+        fi
         export MOONLIGHT_OVERLAY_APP="$4"
         if [ "$7" = auto ] && [ -r cedar/libawh264.so ]; then
             cedar_dir="$PWD/cedar"

@@ -1,18 +1,40 @@
 diff --git a/src/main.c b/src/main.c
-index 1c9daca..cf2f586 100644
+index 1c9daca..bf026d2 100644
 --- a/src/main.c
 +++ b/src/main.c
-@@ -87,7 +87,8 @@ static int get_app_id(PSERVER_DATA server, const char *name) {
+@@ -87,7 +87,9 @@ static int get_app_id(PSERVER_DATA server, const char *name) {
 
  // Exit codes read by the native frontend.
  enum { HOST_UNPAIRED = 3, SESSION_END_FAILED = 20, SESSION_LID_CLOSED = 21,
 -       SESSION_LID_END_FAILED = 22, SESSION_CONNECTION_ENDED = 23 };
 +       SESSION_LID_END_FAILED = 22, SESSION_CONNECTION_ENDED = 23,
-+       SESSION_POWER_SLEEP = 24, SESSION_POWER_END_FAILED = 25 };
++       SESSION_POWER_SLEEP = 24, SESSION_POWER_END_FAILED = 25,
++       SESSION_NOT_RESUMABLE = 26 };
 
  #ifdef HAVE_SDL
  static void report_session_stats(const struct sdl_session_stats *stats, long long rtt_ms) {
-@@ -199,7 +200,7 @@ static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform syst
+@@ -115,6 +117,19 @@ static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform system) {
+     exit(-1);
+   }
+-
++
++  const char *resume_only = getenv("MOONLIGHT_RESUME_ONLY");
++  if (resume_only && strcmp(resume_only, "1") == 0) {
++    if (server->currentGame == 0 || server->currentGame != appId) {
++      fprintf(stderr, "The PC no longer has this app running.\n");
++#ifdef HAVE_SDL
++      if (system == SDL)
++        sdl_destroy();
++#endif
++      return SESSION_NOT_RESUMABLE;
++    }
++    printf("Resuming the active session on the PC.\n");
++  }
++
+   int gamepads = 0;
+   gamepads += evdev_gamepads;
+   #ifdef HAVE_SDL
+@@ -199,7 +214,7 @@ static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform syst
      exit(EXIT_FAILURE);
    }
 
@@ -21,9 +43,10 @@ index 1c9daca..cf2f586 100644
    int status = EXIT_SUCCESS;
  #ifdef HAVE_SDL
    struct sdl_session_stats session_stats = {0};
-@@ -215,14 +216,17 @@ static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform syst
+@@ -215,14 +230,19 @@ static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform syst
    else if (system == SDL) {
      const char *end_on_disconnect = getenv("MOONLIGHT_END_SESSION_ON_DISCONNECT");
++    const char *end_on_sleep = getenv("MOONLIGHT_END_SESSION_ON_SLEEP");
      enum sdl_stream_exit reason = sdl_loop(&session_stats);
 -    lid_closed = reason == SDL_STREAM_LID_CLOSED;
 +    bool lid_closed = reason == SDL_STREAM_LID_CLOSED;
@@ -34,14 +57,17 @@ index 1c9daca..cf2f586 100644
 +      status = SESSION_POWER_SLEEP;
      else if (reason == SDL_STREAM_CONNECTION_ENDED)
        status = SESSION_CONNECTION_ENDED;
-     end_session = end_on_disconnect && strcmp(end_on_disconnect, "1") == 0 &&
-                   (reason == SDL_STREAM_DISCONNECTED ||
+-    end_session = end_on_disconnect && strcmp(end_on_disconnect, "1") == 0 &&
+-                  (reason == SDL_STREAM_DISCONNECTED ||
 -                   (lid_closed && strcmp(config->app, "Desktop") == 0));
-+                   ((lid_closed || power_sleep) && strcmp(config->app, "Desktop") == 0));
++    end_session = (reason == SDL_STREAM_DISCONNECTED &&
++                   end_on_disconnect && strcmp(end_on_disconnect, "1") == 0) ||
++                  ((lid_closed || power_sleep) &&
++                   end_on_sleep && strcmp(end_on_sleep, "1") == 0);
    }
    #endif
 
-@@ -246,7 +250,12 @@ static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform syst
+@@ -246,7 +266,12 @@ static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform syst
        printf("Host confirmed the session ended.\n");
      } else {
        fprintf(stderr, "Could not end the session on the host (status %d).\n", quit_status);

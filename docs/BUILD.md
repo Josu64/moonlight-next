@@ -290,11 +290,13 @@ For a playback period comparison, open **Tools → Moonlight Test**, highlight t
 
 ### Live lid test
 
-After the operator confirms readiness, start Desktop from **Tools → Moonlight Test** on good Wi-Fi, using regular input scheduling. Confirm audio and video, then close the lid for about ten seconds while the handheld is unplugged from USB. Reopen the lid. A short power press is available if the system stays asleep. Check that the app list is usable, then reconnect USB and read the handheld log for lid detection, engine teardown, the NextUI suspend return status, and frontend initialization. Confirm the paired host ended Desktop before starting a second stream. Then reopen Desktop to check picture, audio, and controller response.
+Set **Session on sleep** to **End** for the saved PC. After the operator confirms readiness, start Desktop from **Tools → Moonlight Test** on good Wi-Fi, using regular input scheduling. Confirm audio and video, then close the lid for about ten seconds while the handheld is unplugged from USB. Reopen the lid. A short power press is available if the system stays asleep. Check that the app list is usable, then reconnect USB and read the handheld log for lid detection, engine teardown, the NextUI suspend return status, and frontend initialization. Confirm the paired host ended Desktop before starting a second stream. Then reopen Desktop to check picture, audio, and controller response.
 
 ### Live power-button test
 
-After the operator confirms readiness, start Desktop from **Tools → Moonlight Test**. With the lid open and USB disconnected, briefly press and release **Power** during the stream. Confirm the handheld suspends. Press **Power** again to wake it and verify the app list reconnects. Reconnect USB and run `rtk proxy make frontend-test-logs` to check power-button detection, Desktop session cleanup, and the NextUI suspend helper's return status. On a separate pass with a fresh ready signal, use Steam Big Picture and verify the host session remains resumable after wake.
+Use **Tools → Moonlight Test** and the same saved PC and app for both passes. Set **Session on sleep** to **Resume** in global Settings and leave the saved PC on **Default**. After the operator confirms readiness, start Steam Big Picture. With the lid open and USB disconnected, briefly press and release **Power** during the stream. Confirm the handheld suspends. Press **Power** again and verify picture, audio, and controls resume automatically. Reconnect USB and run `rtk proxy make frontend-test-logs` to check the suspend helper and the engine's resume log.
+
+Set the saved PC's override to **End** and repeat with a fresh ready signal. After wake, verify the app list reappears and the host confirmed the session ended. Use paired host status when available to verify the app is idle. Follow the same procedure with the lid if testing lid-triggered suspend.
 
 ### Live crash test
 

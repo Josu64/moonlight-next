@@ -30,6 +30,10 @@ static const char *const controller_layouts[] = {
     [CONTROLLER_LAYOUT_XBOX] = "ABXY",
     [CONTROLLER_LAYOUT_NINTENDO] = "BAYX",
 };
+static const char *const session_on_sleep_choices[] = {
+    [SESSION_ON_SLEEP_RESUME] = "Resume",
+    [SESSION_ON_SLEEP_END] = "End",
+};
 
 const struct stream_setting_definition stream_setting_definitions[STREAM_SETTING_COUNT] = {
     [STREAM_BITRATE] = { .key = "bitrate", .label = "Bitrate preset",
@@ -53,6 +57,9 @@ const struct stream_setting_definition stream_setting_definitions[STREAM_SETTING
     [STREAM_CONTROLLER_LAYOUT] = { .key = "controller_layout", .label = "Controller layout",
                                    .choices = controller_layouts, .choice_count = 2,
                                    .default_value = CONTROLLER_LAYOUT_XBOX, .global_only = true },
+    [STREAM_SESSION_ON_SLEEP] = { .key = "session_on_sleep", .label = "Session on sleep",
+                                  .choices = session_on_sleep_choices, .choice_count = 2,
+                                  .default_value = SESSION_ON_SLEEP_RESUME },
 };
 
 static const char global_settings_row[] = "@settings-v1";

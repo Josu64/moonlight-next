@@ -54,6 +54,8 @@ On December 10, 2026, the 0.2.2 Moonlight Test power-button build used Moonlight
 
 In the live Desktop check on the same day, Moonlight Test `378d459` requested 720 × 480 at 60 FPS and 8 Mbps with the dedicated evdev reader. The engine logged a power-button release, host confirmation of session end, and exit status 24. After USB reconnected, the helper log showed a successful first suspend attempt and a clean return. Kernel suspend entry and exit were 9.9 seconds apart. The tester saw picture and audio return to the PC and the handheld reconnect to the app list. A fresh `frontend-test-check` retrieved four apps. Filtered evidence is under ignored `build/power-suspend/`.
 
+The December 10 **Session on sleep** candidate replaced the Desktop-specific cleanup rule. Twelve ARM64 fixture cases against Moonlight Embedded `33142e5` exercised both sleep triggers, explicit quit, transport loss, host rejection, and resume-only checks against matching, different, and idle host app states. Eight macOS frontend cases used temporary profiles, a mock suspend helper, and simulated engine exits to verify inheritance, overrides, and the automatic resume request. The USB-installed **Moonlight Test** loaded the existing profile with **Resume** and listed four Vibepollo apps. Live **Resume** and **End** passes are pending. [Live test procedure](BUILD.md#live-power-button-test)
+
 ### Controller timing
 
 For the Phase 4 software trace, a read-only input probe on the same firmware matched the `ANBERNIC-keys` joystick's button 0 to `BTN_SOUTH` (304) and confirmed that its evdev interface accepts `EVIOCSCLOCKID` with `CLOCK_MONOTONIC`. The trace opens that input device by name.

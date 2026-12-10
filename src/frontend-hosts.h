@@ -20,6 +20,7 @@ enum stream_setting {
     STREAM_INPUT_BEFORE_RENDER,
     STREAM_DEDICATED_READER,
     STREAM_CONTROLLER_LAYOUT,
+    STREAM_SESSION_ON_SLEEP,
     STREAM_SETTING_COUNT
 };
 
@@ -44,6 +45,11 @@ enum stream_audio_period {
 enum controller_layout {
     CONTROLLER_LAYOUT_XBOX,
     CONTROLLER_LAYOUT_NINTENDO
+};
+
+enum session_on_sleep {
+    SESSION_ON_SLEEP_RESUME,
+    SESSION_ON_SLEEP_END,
 };
 
 struct stream_setting_definition {
