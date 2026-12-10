@@ -99,7 +99,9 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [ ] Verify the **M + Start** Guide shortcut on Windows.
 - [x] Verify **M + L2** cycles through multiple Windows windows and **M + Select** opens Start during a live stream. The live run used the dedicated evdev reader, and the H700 fixture passed on both readers. [Live shortcut results](HARDWARE.md#live-stream-overlay)
 - [x] Suppress the stream menu after **M + Volume Up/Down** and verify the chord and plain **M** tap with simulated SDL and evdev events on the RG34XX-SP.
-- [ ] Verify actual brightness changes and menu behavior during a live pass in **Moonlight Test** with each input reader.
+- [x] Verify actual brightness changes and menu behavior during a live pass in **Moonlight Test** with each input reader.
+- [x] Render NextUI volume and brightness indicators over the stream and verify their values, positioning, and timeout with simulated input and pixel readback on the RG34XX-SP.
+- [ ] Verify physical adjustments update the indicators over live video in **Moonlight Test**.
 - [x] Verify Stream Stats placement, formatting, and warning recovery with simulated input and network samples on the RG34XX-SP. [Overlay checks](HARDWARE.md#live-stream-overlay)
 - [ ] Verify Stream Stats FPS and RTT updates during a live stream on the RG34XX-SP.
 - [x] Prepare and verify the matching source and notices for a potential public release. [Package provenance](RESEARCH.md#phase-6-package-provenance)

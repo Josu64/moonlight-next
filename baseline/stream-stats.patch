@@ -107,15 +107,14 @@ diff --git a/src/sdl.c b/src/sdl.c
  }
 
  static void log_video_counts(const char *label, const struct video_counts *start,
-@@ -270,15 +316,24 @@
+@@ -270,15 +316,23 @@
    return SDL_RenderCopy(renderer, texture, NULL, &destination);
  }
 
 -static void redraw_overlay(SDL_Texture *background) {
 +static enum stream_stats_position draw_menu_overlay(void) {
 +  bool menu_visible = stream_overlay_visible();
-+  if (menu_visible || stream_overlay_needs_redraw())
-+    stream_overlay_draw();
++  stream_overlay_draw();
 +  return menu_visible ? STREAM_STATS_OFF : stream_overlay_stats_position();
 +}
 +

@@ -16,6 +16,8 @@ int stream_overlay_take_mouse_speed(void);
 void stream_overlay_save_mouse_speed(int speed);
 void stream_overlay_toggle(void);
 void stream_overlay_toggle_mouse(void);
+void stream_overlay_show_hardware_indicator(bool brightness);
+void stream_overlay_release_hardware_indicator(void);
 bool stream_overlay_navigate(SDL_GameControllerButton button);
 bool stream_overlay_needs_redraw(void);
 Uint64 stream_overlay_status_tick(Uint64 now);

@@ -2,11 +2,14 @@
 
 #include <Limelight.h>
 #include <SDL_ttf.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -14,6 +17,16 @@ enum overlay_view { OVERLAY_HIDDEN, OVERLAY_MENU, OVERLAY_KEYBOARD };
 enum menu_item { MENU_CONTINUE, MENU_MOUSE, MENU_MOUSE_SPEED, MENU_STATS, MENU_KEYBOARD, MENU_END, MENU_COUNT };
 enum prompt_item { PROMPT_BACK, PROMPT_OKAY, PROMPT_CHANGE, PROMPT_COUNT };
 enum { KEY_COLS = 10, KEY_ROWS = 5 };
+enum hardware_indicator { INDICATOR_HIDDEN, INDICATOR_VOLUME, INDICATOR_BRIGHTNESS };
+enum { INDICATOR_WIDTH = 248, INDICATOR_HEIGHT = 60, INDICATOR_TRACK = 160,
+       INDICATOR_LINGER_MS = 500, INDICATOR_POLL_MS = 40 };
+
+/* SettingsV1 of NextUI H700 at 39a06de. InitSettings() also writes hardware settings. */
+struct nextui_settings_v1 {
+    int32_t version, brightness, color_temperature, headphones, speaker;
+    int32_t contrast, saturation, exposure, reserved[2], jack, audio_sink;
+    int32_t display_calibration[4];
+};
 
 static const char *const menu_items[MENU_COUNT] = {
     "Continue", "Mouse Mode", "Mouse Speed", "Stream Stats", "Keyboard", "End Session",
@@ -54,6 +67,13 @@ static struct {
     SDL_Renderer *renderer;
     TTF_Font *font, *small_font;
     SDL_Color text, highlight, highlighted_text, background, accent;
+    SDL_Color indicator_track;
+    SDL_Texture *indicator_icons;
+    const volatile struct nextui_settings_v1 *hardware_settings;
+    enum hardware_indicator indicator;
+    int indicator_value, indicator_sink;
+    Uint64 indicator_poll_at, indicator_hide_at;
+    bool indicator_held;
     struct label title, clock, battery, mouse_value, mouse_speed_value, items[KEY_ROWS * KEY_COLS];
     struct label stats_position_value, stats_value, stats_warning;
     struct { struct label key, caption; } prompts[PROMPT_COUNT];
@@ -128,15 +148,60 @@ void stream_overlay_save_mouse_speed(int speed)
     fprintf(stderr, "Could not save Mouse Speed. The selection applies for this stream.\n");
 }
 
+static void load_hardware_indicator(SDL_Color icon_color)
+{
+    const char *system = getenv("SYSTEM_PATH");
+    char path[PATH_MAX];
+    if (!system || !*system)
+        return;
+    int length = snprintf(path, sizeof(path), "%s/../res/assets@2x.png", system);
+    if (length < 0 || (size_t)length >= sizeof(path))
+        return;
+
+    int fd = shm_open("/SharedSettings", O_RDONLY, 0);
+    if (fd < 0)
+        return;
+    struct stat info;
+    void *settings = MAP_FAILED;
+    if (fstat(fd, &info) == 0 && info.st_size == sizeof(struct nextui_settings_v1))
+        settings = mmap(NULL, sizeof(struct nextui_settings_v1), PROT_READ, MAP_SHARED, fd, 0);
+    close(fd);
+    if (settings == MAP_FAILED)
+        return;
+
+    if (((const volatile struct nextui_settings_v1 *)settings)->version == 1) {
+        void *image = SDL_LoadObject("libSDL2_image-2.0.so.0");
+        if (image) {
+            SDL_Texture *(*load_texture)(SDL_Renderer *, const char *) = SDL_LoadFunction(image, "IMG_LoadTexture");
+            if (load_texture)
+                overlay.indicator_icons = load_texture(overlay.renderer, path);
+            SDL_UnloadObject(image);
+        }
+    }
+    int width, height;
+    if (overlay.indicator_icons && SDL_QueryTexture(overlay.indicator_icons, NULL, NULL, &width, &height) == 0 &&
+        width == 256 && height == 256) {
+        overlay.hardware_settings = settings;
+        SDL_SetTextureColorMod(overlay.indicator_icons, icon_color.r, icon_color.g, icon_color.b);
+    } else {
+        SDL_DestroyTexture(overlay.indicator_icons);
+        overlay.indicator_icons = NULL;
+        munmap(settings, sizeof(struct nextui_settings_v1));
+    }
+}
+
 void stream_overlay_init(SDL_Renderer *renderer)
 {
     const char *font = getenv("MOONLIGHT_OVERLAY_FONT");
     const char *theme = getenv("MOONLIGHT_OVERLAY_COLORS");
     const char *size = getenv("MOONLIGHT_OVERLAY_FONT_SIZE");
-    unsigned text, highlight, selected, background, accent;
+    unsigned text, highlight, selected, background, accent, track, icon;
     int font_size = size ? atoi(size) : 0;
-    if (!font || !theme || font_size < 8 || font_size > 72 ||
-        sscanf(theme, "%6x %6x %6x %6x %6x", &text, &highlight, &selected, &background, &accent) != 5)
+    if (!font || !theme || font_size < 8 || font_size > 72)
+        return;
+    int color_count = sscanf(theme, "%6x %6x %6x %6x %6x %6x %6x", &text, &highlight, &selected,
+                             &background, &accent, &track, &icon);
+    if (color_count < 5)
         return;
     if (TTF_Init() != 0) {
         fprintf(stderr, "Stream menu font initialization failed: %s\n", TTF_GetError());
@@ -156,6 +221,10 @@ void stream_overlay_init(SDL_Renderer *renderer)
     overlay.highlighted_text = rgb(selected);
     overlay.background = rgb(background);
     overlay.accent = rgb(accent);
+    if (color_count == 7) {
+        overlay.indicator_track = rgb(track);
+        load_hardware_indicator(rgb(icon));
+    }
     overlay.battery_percent = -1;
     overlay.mouse_speed = load_mouse_speed();
     const char *clock_24h = getenv("MOONLIGHT_OVERLAY_CLOCK_24H");
@@ -164,6 +233,9 @@ void stream_overlay_init(SDL_Renderer *renderer)
 
 void stream_overlay_destroy(void)
 {
+    SDL_DestroyTexture(overlay.indicator_icons);
+    if (overlay.hardware_settings)
+        munmap((void *)overlay.hardware_settings, sizeof(struct nextui_settings_v1));
     SDL_DestroyTexture(overlay.title.texture);
     SDL_DestroyTexture(overlay.clock.texture);
     SDL_DestroyTexture(overlay.battery.texture);
@@ -229,10 +301,57 @@ static int battery_percent(void)
     return percent >= 0 && percent <= 100 ? percent : -1;
 }
 
+static Uint64 hardware_indicator_tick(Uint64 now)
+{
+    if (overlay.indicator == INDICATOR_HIDDEN)
+        return 0;
+    if (!overlay.indicator_held && now >= overlay.indicator_hide_at) {
+        overlay.indicator = INDICATOR_HIDDEN;
+        overlay.dirty = true;
+        return 0;
+    }
+    if (now >= overlay.indicator_poll_at) {
+        const volatile struct nextui_settings_v1 *settings = overlay.hardware_settings;
+        int sink = settings->audio_sink;
+        bool headphones = settings->jack || sink != 0;
+        bool brightness = overlay.indicator == INDICATOR_BRIGHTNESS;
+        int level = brightness ? settings->brightness :
+                    (headphones ? settings->headphones : settings->speaker);
+        int value = SDL_clamp(level, 0, brightness ? 10 : 20);
+        if (overlay.indicator_value != value || overlay.indicator_sink != sink)
+            overlay.dirty = true;
+        overlay.indicator_value = value;
+        overlay.indicator_sink = sink;
+        overlay.indicator_poll_at = now + INDICATOR_POLL_MS;
+    }
+    return overlay.indicator_held ? overlay.indicator_poll_at :
+           SDL_min(overlay.indicator_poll_at, overlay.indicator_hide_at);
+}
+
+void stream_overlay_show_hardware_indicator(bool brightness)
+{
+    if (!overlay.hardware_settings)
+        return;
+    overlay.indicator = brightness ? INDICATOR_BRIGHTNESS : INDICATOR_VOLUME;
+    overlay.indicator_held = true;
+    overlay.indicator_poll_at = 0;
+    overlay.dirty = true;
+    hardware_indicator_tick(SDL_GetTicks64());
+}
+
+void stream_overlay_release_hardware_indicator(void)
+{
+    if (overlay.indicator_held) {
+        overlay.indicator_held = false;
+        overlay.indicator_hide_at = SDL_GetTicks64() + INDICATOR_LINGER_MS;
+    }
+}
+
 Uint64 stream_overlay_status_tick(Uint64 now)
 {
+    Uint64 indicator_tick = hardware_indicator_tick(now);
     if (!stream_overlay_visible())
-        return 0;
+        return indicator_tick;
     if (now >= overlay.next_clock_ms) {
         char clock[sizeof(overlay.clock_text)] = "";
         time_t current = time(NULL);
@@ -254,7 +373,7 @@ Uint64 stream_overlay_status_tick(Uint64 now)
         }
         overlay.next_battery_ms = now + 10000;
     }
-    return overlay.next_clock_ms;
+    return indicator_tick ? SDL_min(indicator_tick, overlay.next_clock_ms) : overlay.next_clock_ms;
 }
 
 void stream_overlay_toggle(void)
@@ -400,6 +519,46 @@ static void draw_pill(SDL_Rect rect, SDL_Color color)
     }
     draw_color(color);
     SDL_RenderFillRects(overlay.renderer, rows, rect.h);
+}
+
+static void draw_hardware_indicator(void)
+{
+    if (overlay.indicator == INDICATOR_HIDDEN)
+        return;
+
+    SDL_Renderer *renderer = overlay.renderer;
+    int width, height;
+    if (SDL_GetRendererOutputSize(renderer, &width, &height) != 0)
+        return;
+    int pad = height >= 720 ? 10 : 20;
+    int y = stream_overlay_visible() ? height / 20 : pad;
+    if (!stream_overlay_visible() && overlay.stats_position == STREAM_STATS_TOP)
+        y += TTF_FontHeight(overlay.small_font) + 4 * SDL_max(3, height / 96);
+    int x = width - pad - INDICATOR_WIDTH;
+    if (x < 0 || y + INDICATOR_HEIGHT > height)
+        return;
+
+    bool brightness = overlay.indicator == INDICATOR_BRIGHTNESS;
+    int value = overlay.indicator_value;
+    /* Native brightness, speaker, mute, and Bluetooth glyphs in assets@2x.png. */
+    SDL_Rect icon = { 2, 170, 38, 38 };
+    if (!brightness) {
+        if (overlay.indicator_sink == 1)
+            icon = (SDL_Rect){ value ? 106 : 132, 208, 24, 24 };
+        else
+            icon = (SDL_Rect){ 42, 170, value ? 38 : 20, 38 };
+    }
+    SDL_Rect destination = { x + (INDICATOR_HEIGHT - icon.w) / 2,
+                             y + (INDICATOR_HEIGHT - icon.h) / 2, icon.w, icon.h };
+    SDL_Rect track = { x + INDICATOR_HEIGHT, y + (INDICATOR_HEIGHT - 8) / 2, INDICATOR_TRACK, 8 };
+    SDL_Color previous_color;
+    SDL_GetRenderDrawColor(renderer, &previous_color.r, &previous_color.g, &previous_color.b, &previous_color.a);
+    draw_pill((SDL_Rect){ x, y, INDICATOR_WIDTH, INDICATOR_HEIGHT }, overlay.accent);
+    draw_pill(track, overlay.indicator_track);
+    track.w = INDICATOR_TRACK * value / (brightness ? 10 : 20);
+    draw_pill(track, overlay.highlight);
+    SDL_RenderCopy(renderer, overlay.indicator_icons, &icon, &destination);
+    draw_color(previous_color);
 }
 
 static int prepare_label(struct label *label, TTF_Font *font, const char *text, SDL_Color color)
@@ -659,6 +818,7 @@ void stream_overlay_draw(void)
 {
     if (!stream_overlay_visible()) {
         overlay.dirty = false;
+        draw_hardware_indicator();
         return;
     }
     stream_overlay_status_tick(SDL_GetTicks64());
@@ -681,7 +841,8 @@ void stream_overlay_draw(void)
     const char *title = overlay.view == OVERLAY_KEYBOARD ? "Keyboard" : getenv("MOONLIGHT_OVERLAY_APP");
     int pad = height / 20;
     int header_h = height / 10;
-    int status_w = draw_status(width - pad, pad, header_h, pad / 2);
+    int status_w = overlay.indicator != INDICATOR_HIDDEN ? INDICATOR_WIDTH :
+                   draw_status(width - pad, pad, header_h, pad / 2);
     int title_w = width - 2 * pad - status_w - (status_w ? pad / 2 : 0);
     draw_title(title && *title ? title : "Moonlight", pad, pad, header_h, title_w, pad / 2);
 
@@ -700,4 +861,5 @@ void stream_overlay_draw(void)
 
     draw_color(previous_color);
     SDL_SetRenderDrawBlendMode(renderer, previous_blend);
+    draw_hardware_indicator();
 }

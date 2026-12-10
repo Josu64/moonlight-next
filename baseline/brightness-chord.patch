@@ -1,5 +1,5 @@
 diff --git a/src/input/sdl.c b/src/input/sdl.c
-index 3aac70b..4d1364e 100644
+index 3aac70b..3df101a 100644
 --- a/src/input/sdl.c
 +++ b/src/input/sdl.c
 @@ -47,9 +47,9 @@ typedef struct _GAMEPAD_STATE {
@@ -33,34 +33,56 @@ index 3aac70b..4d1364e 100644
 
  #if !SDL_VERSION_ATLEAST(2, 0, 9)
    state->haptic = SDL_HapticOpenFromJoystick(joystick);
-@@ -582,7 +587,7 @@ static bool overlay_button(PGAMEPAD_STATE pad, SDL_GameControllerButton button,
+@@ -473,6 +478,8 @@ static void remove_gamepad(SDL_JoystickID sdl_id) {
+     if (gamepads[i].initialized && gamepads[i].sdl_id == sdl_id) {
+       release_shortcut_alt(&gamepads[i]);
+       release_gamepad_mouse(&gamepads[i]);
++      if (gamepads[i].volume_buttons)
++        stream_overlay_release_hardware_indicator();
+ #if !SDL_VERSION_ATLEAST(2, 0, 9)
+       if (gamepads[i].haptic_effect_id >= 0) {
+         SDL_HapticDestroyEffect(gamepads[i].haptic, gamepads[i].haptic_effect_id);
+@@ -582,8 +589,16 @@ static bool overlay_button(PGAMEPAD_STATE pad, SDL_GameControllerButton button,
    if (pad->built_in && button == SDL_CONTROLLER_BUTTON_GUIDE) {
      if (pressed) {
        pad->menu_held = true;
 -      pad->menu_used = false;
 +      pad->menu_used = pad->volume_buttons != 0;
++      if (pad->volume_buttons)
++        stream_overlay_show_hardware_indicator(true);
      } else {
++      if (pad->volume_buttons) {
++        if (pad->held_buttons & (1u << SDL_CONTROLLER_BUTTON_BACK))
++          stream_overlay_release_hardware_indicator();
++        else
++          stream_overlay_show_hardware_indicator(false);
++      }
        release_shortcut_alt(pad);
        if (pad->menu_l2_pending) {
-@@ -745,6 +750,17 @@ static void controller_axis(PGAMEPAD_STATE pad, unsigned axis, Sint16 value) {
+         pad->menu_l2_pending = false;
+@@ -745,6 +760,21 @@ static void controller_axis(PGAMEPAD_STATE pad, unsigned axis, Sint16 value) {
 
  static bool controller_button(PGAMEPAD_STATE pad, unsigned button, bool pressed,
                                const struct controller_input *direct, uint32_t sdl_ticks) {
 +  if (button == CONTROLLER_VOLUME_DOWN || button == CONTROLLER_VOLUME_UP) {
-+    // NextUI keymon applies the setting. Moonlight only consumes the M chord.
++    // NextUI keymon applies the setting. Select + Volume adjusts color temperature.
 +    unsigned mask = 1u << (button - CONTROLLER_VOLUME_DOWN);
 +    if (pressed) {
 +      pad->volume_buttons |= mask;
 +      pad->menu_used |= pad->menu_held;
++      if (pad->menu_held || !(pad->held_buttons & (1u << SDL_CONTROLLER_BUTTON_BACK)))
++        stream_overlay_show_hardware_indicator(pad->menu_held);
 +    } else {
 +      pad->volume_buttons &= ~mask;
++      if (!pad->volume_buttons)
++        stream_overlay_release_hardware_indicator();
 +    }
 +    return false;
 +  }
    if (button >= SDL_arraysize(SDL_TO_LI_BUTTON_MAP))
      return false;
    if (stream_overlay_enabled()) {
-@@ -850,6 +866,8 @@ static int SDLCALL keep_other_controller_events(void *context, SDL_Event *event)
+@@ -850,6 +880,8 @@ static int SDLCALL keep_other_controller_events(void *context, SDL_Event *event)
      return event->caxis.which != id;
    if (event->type == SDL_CONTROLLERBUTTONDOWN || event->type == SDL_CONTROLLERBUTTONUP)
      return event->cbutton.which != id;
@@ -69,10 +91,11 @@ index 3aac70b..4d1364e 100644
    return 1;
  }
 
-@@ -868,6 +886,14 @@ bool sdlinput_service_reader(void) {
+@@ -868,6 +900,15 @@ bool sdlinput_service_reader(void) {
    SDL_PumpEvents();
    SDL_FilterEvents(keep_other_controller_events, &pad->sdl_id);
    pad->menu_held = pad->menu_used = false;
++  stream_overlay_release_hardware_indicator();
 +  pad->volume_buttons = 0;
 +  if (pad->h700_fixed_layout) {
 +    SDL_Joystick *joystick = SDL_GameControllerGetJoystick(pad->controller);
@@ -84,7 +107,7 @@ index 3aac70b..4d1364e 100644
    pad->held_buttons = pad->suppressed_buttons = pad->suppressed_axes = 0;
    for (int button = 0; button < SDL_CONTROLLER_BUTTON_MAX; ++button) {
      if (SDL_GameControllerGetButton(pad->controller, button))
-@@ -982,6 +1008,18 @@ static int handle_sdl_input(SDL_Window* window, SDL_Event* event) {
+@@ -982,6 +1023,18 @@ static int handle_sdl_input(SDL_Window* window, SDL_Event* event) {
      LiSendTouchEvent(touchEventType, event->tfinger.fingerId, event->tfinger.x, event->tfinger.y,
                       event->tfinger.pressure, 0.0f, 0.0f, LI_ROT_UNKNOWN);
      break;

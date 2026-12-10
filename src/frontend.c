@@ -223,10 +223,11 @@ static unsigned theme_rgb(SDL_Color color)
 static void export_stream_theme(void)
 {
     const ap_theme *theme = ap_get_theme();
-    char colors[40], font_size[12];
-    snprintf(colors, sizeof(colors), "%06x %06x %06x %06x %06x",
+    char colors[56], font_size[12];
+    snprintf(colors, sizeof(colors), "%06x %06x %06x %06x %06x %06x %06x",
              theme_rgb(theme->text), theme_rgb(theme->highlight),
-             theme_rgb(theme->highlighted_text), theme_rgb(theme->background), theme_rgb(theme->accent));
+             theme_rgb(theme->highlighted_text), theme_rgb(theme->background), theme_rgb(theme->accent),
+             theme_rgb(theme->button_label), theme_rgb(theme->hint));
     snprintf(font_size, sizeof(font_size), "%d",
              ap_font_size_for_resolution(16 + ap_get_font_bump()));
     setenv("MOONLIGHT_OVERLAY_COLORS", colors, 1);
