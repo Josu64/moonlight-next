@@ -81,18 +81,18 @@ static bool matches_device(const struct libevdev *device) {
          libevdev_has_event_code(device, EV_ABS, ABS_HAT0Y);
 }
 
-static bool open_device(void) {
+static struct libevdev *open_matching_device(bool (*matches)(const struct libevdev *)) {
   glob_t paths = {0};
+  struct libevdev *found = NULL;
   if (glob("/dev/input/event*", 0, NULL, &paths) == 0) {
     for (size_t i = 0; i < paths.gl_pathc; ++i) {
       int fd = open(paths.gl_pathv[i], O_RDONLY | O_NONBLOCK | O_CLOEXEC);
       if (fd < 0)
         continue;
       struct libevdev *device = NULL;
-      if (libevdev_new_from_fd(fd, &device) == 0 && matches_device(device) &&
+      if (libevdev_new_from_fd(fd, &device) == 0 && matches(device) &&
           libevdev_set_clock_id(device, CLOCK_MONOTONIC) == 0) {
-        reader.device = device;
-        reader.fd = fd;
+        found = device;
         break;
       }
       libevdev_free(device);
@@ -100,7 +100,15 @@ static bool open_device(void) {
     }
   }
   globfree(&paths);
-  return reader.device != NULL;
+  return found;
+}
+
+static bool open_device(void) {
+  reader.device = open_matching_device(matches_device);
+  if (!reader.device)
+    return false;
+  reader.fd = libevdev_get_fd(reader.device);
+  return true;
 }
 
 static void deliver(bool axis, unsigned control, int16_t value, unsigned code, uint64_t time) {
@@ -255,4 +263,68 @@ void controller_reader_stop(void) {
   reader.device = NULL;
   reader.thread = NULL;
   reader.fd = reader.stop_pipe[0] = reader.stop_pipe[1] = -1;
+}
+
+static bool matches_power_device(const struct libevdev *device) {
+  const char *name = libevdev_get_name(device);
+  return name && strcmp(name, "axp2202-pek") == 0 &&
+         libevdev_has_event_code(device, EV_KEY, KEY_POWER);
+}
+
+bool h700_power_button_open(struct h700_power_button *button) {
+  *button = (struct h700_power_button){.device = open_matching_device(matches_power_device)};
+  return button->device != NULL;
+}
+
+void h700_power_button_close(struct h700_power_button *button) {
+  if (button->device) {
+    close(libevdev_get_fd(button->device));
+    libevdev_free(button->device);
+  }
+  *button = (struct h700_power_button){0};
+}
+
+static bool power_button_event(struct h700_power_button *button, const struct input_event *event) {
+  if (event->type != EV_KEY || event->code != KEY_POWER)
+    return false;
+
+  int64_t time_us = (int64_t)event->time.tv_sec * 1000000 + event->time.tv_usec;
+  if (event->value == 1 && !button->pressed) {
+    button->pressed = true;
+    button->down_us = time_us;
+  } else if (event->value == 0 && button->pressed) {
+    button->pressed = false;
+    // NextUI uses a one-second threshold for a long power press.
+    return time_us >= button->down_us && time_us - button->down_us < 1000000;
+  }
+  return false;
+}
+
+bool h700_power_button_poll(struct h700_power_button *button) {
+  if (!button->device)
+    return false;
+
+  struct input_event event;
+  for (int count = 0; count < 64; ++count) {
+    int status = libevdev_next_event(button->device, LIBEVDEV_READ_FLAG_NORMAL, &event);
+    if (status == LIBEVDEV_READ_STATUS_SYNC) {
+      // An incomplete gesture cannot trigger sleep.
+      button->pressed = false;
+      do {
+        status = libevdev_next_event(button->device, LIBEVDEV_READ_FLAG_SYNC, &event);
+      } while (status >= 0 || status == -EINTR);
+      if (status == -EAGAIN)
+        continue;
+    } else if (status == LIBEVDEV_READ_STATUS_SUCCESS) {
+      if (power_button_event(button, &event))
+        return true;
+      continue;
+    }
+    if (status == -EINTR)
+      continue;
+    if (status != -EAGAIN)
+      h700_power_button_close(button);
+    break;
+  }
+  return false;
 }

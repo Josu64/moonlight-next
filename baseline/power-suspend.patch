@@ -1,0 +1,143 @@
+diff --git a/src/main.c b/src/main.c
+index 1c9daca..cf2f586 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -87,7 +87,8 @@ static int get_app_id(PSERVER_DATA server, const char *name) {
+
+ // Exit codes read by the native frontend.
+ enum { HOST_UNPAIRED = 3, SESSION_END_FAILED = 20, SESSION_LID_CLOSED = 21,
+-       SESSION_LID_END_FAILED = 22, SESSION_CONNECTION_ENDED = 23 };
++       SESSION_LID_END_FAILED = 22, SESSION_CONNECTION_ENDED = 23,
++       SESSION_POWER_SLEEP = 24, SESSION_POWER_END_FAILED = 25 };
+
+ #ifdef HAVE_SDL
+ static void report_session_stats(const struct sdl_session_stats *stats, long long rtt_ms) {
+@@ -199,7 +200,7 @@ static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform syst
+     exit(EXIT_FAILURE);
+   }
+
+-  bool end_session = false, lid_closed = false;
++  bool end_session = false;
+   int status = EXIT_SUCCESS;
+ #ifdef HAVE_SDL
+   struct sdl_session_stats session_stats = {0};
+@@ -215,14 +216,17 @@ static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform syst
+   else if (system == SDL) {
+     const char *end_on_disconnect = getenv("MOONLIGHT_END_SESSION_ON_DISCONNECT");
+     enum sdl_stream_exit reason = sdl_loop(&session_stats);
+-    lid_closed = reason == SDL_STREAM_LID_CLOSED;
++    bool lid_closed = reason == SDL_STREAM_LID_CLOSED;
++    bool power_sleep = reason == SDL_STREAM_POWER_SLEEP;
+     if (lid_closed)
+       status = SESSION_LID_CLOSED;
++    else if (power_sleep)
++      status = SESSION_POWER_SLEEP;
+     else if (reason == SDL_STREAM_CONNECTION_ENDED)
+       status = SESSION_CONNECTION_ENDED;
+     end_session = end_on_disconnect && strcmp(end_on_disconnect, "1") == 0 &&
+                   (reason == SDL_STREAM_DISCONNECTED ||
+-                   (lid_closed && strcmp(config->app, "Desktop") == 0));
++                   ((lid_closed || power_sleep) && strcmp(config->app, "Desktop") == 0));
+   }
+   #endif
+
+@@ -246,7 +250,12 @@ static int stream(PSERVER_DATA server, PCONFIGURATION config, enum platform syst
+       printf("Host confirmed the session ended.\n");
+     } else {
+       fprintf(stderr, "Could not end the session on the host (status %d).\n", quit_status);
+-      status = lid_closed ? SESSION_LID_END_FAILED : SESSION_END_FAILED;
++      if (status == SESSION_LID_CLOSED)
++        status = SESSION_LID_END_FAILED;
++      else if (status == SESSION_POWER_SLEEP)
++        status = SESSION_POWER_END_FAILED;
++      else
++        status = SESSION_END_FAILED;
+     }
+   }
+
+diff --git a/src/sdl.c b/src/sdl.c
+index 53d054e..3bcb09d 100644
+--- a/src/sdl.c
++++ b/src/sdl.c
+@@ -23,6 +23,7 @@
+ #include "sdl.h"
+ #include "connection.h"
+ #include "input/sdl.h"
++#include "input/controller-reader.h"
+ #include "latency-trace.h"
+ #include "stream-overlay.h"
+
+@@ -397,8 +398,13 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
+   stream_exit = SDL_STREAM_STOPPED;
+   const char *lid_path = getenv("MOONLIGHT_LID_STATE_PATH");
+   int lid_fd = lid_path && *lid_path ? open(lid_path, O_RDONLY | O_CLOEXEC) : -1;
+-  Uint64 next_lid_check = 0;
+-  const Uint64 lid_poll_ms = 100;
++  const char *power_suspend = getenv("MOONLIGHT_POWER_SUSPEND");
++  struct h700_power_button power_button = {0};
++  if (power_suspend && strcmp(power_suspend, "1") == 0 &&
++      !h700_power_button_open(&power_button))
++    fputs("Power-button suspend input is unavailable.\n", stderr);
++  Uint64 next_sleep_check = 0;
++  const Uint64 sleep_poll_ms = 100;
+   SDL_Event event;
+   const bool trace_active = latency_trace_enabled();
+   const char *input_priority = getenv("MOONLIGHT_INPUT_BEFORE_RENDER");
+@@ -431,14 +437,19 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
+     Uint64 now = SDL_GetTicks64();
+     if (deadline && now >= deadline)
+       break;
+-    if (lid_fd >= 0 && now >= next_lid_check) {
+-      next_lid_check = now + lid_poll_ms;
++    if ((lid_fd >= 0 || power_button.device) && now >= next_sleep_check) {
++      next_sleep_check = now + sleep_poll_ms;
+       char state;
+-      if (pread(lid_fd, &state, 1, 0) == 1 && state == '0') {
++      if (lid_fd >= 0 && pread(lid_fd, &state, 1, 0) == 1 && state == '0') {
+         stream_exit = SDL_STREAM_LID_CLOSED;
+         printf("Lid closed. Stopping stream for sleep.\n");
+         break;
+       }
++      if (h700_power_button_poll(&power_button)) {
++        stream_exit = SDL_STREAM_POWER_SLEEP;
++        printf("Power button released. Stopping stream for sleep.\n");
++        break;
++      }
+     }
+     if (now >= next_report) {
+       const struct video_counts current = video_snapshot();
+@@ -449,8 +460,8 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
+     }
+
+     Uint64 wake_at = deadline && deadline < next_report ? deadline : next_report;
+-    if (lid_fd >= 0 && next_lid_check < wake_at)
+-      wake_at = next_lid_check;
++    if ((lid_fd >= 0 || power_button.device) && next_sleep_check < wake_at)
++      wake_at = next_sleep_check;
+     sdlinput_lock();
+     Uint64 mouse_tick = sdlinput_update_mouse(now);
+     Uint64 status_tick = stream_overlay_status_tick(now);
+@@ -561,6 +572,11 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
+     }
+     close(lid_fd);
+   }
++  if (stream_exit == SDL_STREAM_CONNECTION_ENDED && h700_power_button_poll(&power_button)) {
++    stream_exit = SDL_STREAM_POWER_SLEEP;
++    printf("Power button released. Stopping stream for sleep.\n");
++  }
++  h700_power_button_close(&power_button);
+   Uint64 end_ms = SDL_GetTicks64();
+   const struct video_counts end = video_snapshot();
+   if (end_ms - window_start >= 500)
+diff --git a/src/sdl.h b/src/sdl.h
+index a64a33d..e078942 100644
+--- a/src/sdl.h
++++ b/src/sdl.h
+@@ -48,6 +48,7 @@ enum sdl_stream_exit {
+   SDL_STREAM_DISCONNECTED,
+   SDL_STREAM_LID_CLOSED,
+   SDL_STREAM_CONNECTION_ENDED,
++  SDL_STREAM_POWER_SLEEP,
+ };
+
+ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats);

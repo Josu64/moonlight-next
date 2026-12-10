@@ -46,9 +46,12 @@ export LD_LIBRARY_PATH="$SYSTEM_PATH/lib:$pak_dir/lib${LD_LIBRARY_PATH:+:$LD_LIB
 export XDG_DATA_DIRS="$pak_dir/share"
 
 lid_path=/sys/class/power_supply/axp2202-battery/hallkey
-unset MOONLIGHT_LID_STATE_PATH
-if [ "${DEVICE:-}" = rg34xxsp ] && [ -r "$lid_path" ] && [ -x "$SYSTEM_PATH/bin/suspend" ]; then
-    export MOONLIGHT_LID_STATE_PATH="$lid_path"
+unset MOONLIGHT_LID_STATE_PATH MOONLIGHT_POWER_SUSPEND
+if [ "${DEVICE:-}" = rg34xxsp ] && [ -x "$SYSTEM_PATH/bin/suspend" ]; then
+    export MOONLIGHT_POWER_SUSPEND=1
+    if [ -r "$lid_path" ]; then
+        export MOONLIGHT_LID_STATE_PATH="$lid_path"
+    fi
 fi
 
 exec ./bin/moonlight-frontend "$@"

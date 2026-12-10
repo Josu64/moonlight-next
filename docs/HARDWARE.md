@@ -48,6 +48,8 @@ The installed RG34XX-SP launcher exports `DEVICE=rg34xxsp`. With the lid open, `
 
 The December 5 test also observed kernel suspend and resume with USB ADB attached. The NextUI helper printed a permission warning for `mcu_pwr` and completed the suspend cycle. The frontend reopened and recovered the app list after wake. [Big Picture lid and wake results](BENCHMARKS.md#rg34xx-sp-lid-close-and-wake)
 
+On December 10, 2026, the 0.2.2 Moonlight Test power-button build used Moonlight Embedded `33142e5` on the RG34XX-SP. A USB-staged fixture opened the `axp2202-pek` power device read-only and selected its monotonic event clock. Simulated events checked short release, long hold, autorepeat, and recovery after lost events. A separate fixture exercised the idle SDL loop and a simultaneous transport loss. Mock host replies verified the same Desktop cleanup and resumable game behavior as lid close. A macOS frontend fixture called the mock suspend helper with an open lid for power and kept the existing lid recheck. Physical suspend and wake are pending. [Live test procedure](BUILD.md#live-power-button-test)
+
 For the Phase 4 software trace, a read-only input probe on the same firmware matched the `ANBERNIC-keys` joystick's button 0 to `BTN_SOUTH` (304) and confirmed that its evdev interface accepts `EVIOCSCLOCKID` with `CLOCK_MONOTONIC`. The trace opens that input device by name.
 
 The December 4 live trace on the same firmware used the Preview 0.0.18 engine with **Input before render** enabled. All 50 scored taps matched decoded video markers without losing SDL input or loop-span records. Kernel event to Moonlight input submission measured 15.737 ms at p95. [Current Preview input baseline](BENCHMARKS.md#current-preview-engine-input-baseline)

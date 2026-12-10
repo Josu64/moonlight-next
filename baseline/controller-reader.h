@@ -27,4 +27,15 @@ typedef void (*controller_input_handler)(const struct controller_input *event, v
 bool controller_reader_start(SDL_GameController *pad, controller_input_handler handler, void *context);
 void controller_reader_stop(void);
 
+struct libevdev;
+struct h700_power_button {
+  struct libevdev *device;
+  int64_t down_us;
+  bool pressed;
+};
+
+bool h700_power_button_open(struct h700_power_button *button);
+bool h700_power_button_poll(struct h700_power_button *button);
+void h700_power_button_close(struct h700_power_button *button);
+
 #endif

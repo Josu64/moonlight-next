@@ -67,3 +67,7 @@ Moonlight Preview 0.0.6 introduced host termination for Desktop. The H700 event 
 Moonlight watches the RG34XX-SP lid sensor during a stream. Closing the lid stops the transport and releases the local audio, renderer, and decoder. For Desktop, the engine also requests that the paired host end the session. After the engine exits, the frontend calls the installed NextUI suspend helper if the lid is still closed. On wake **Reconnecting to PC** retries until the app list loads or you press **B · Back**.
 
 The on-device event-loop check detected a simulated lid close during an idle wait. A local frontend check verified that the helper is called for a closed lid and skipped after a quick reopen. In the live test the handheld suspended, woke to the app list, and reconnected with picture, sound, and controller response. [Live lid and wake results](BENCHMARKS.md#rg34xx-sp-lid-close-and-wake)
+
+## Power button during streaming
+
+On the RG34XX-SP, briefly press and release **Power** during a stream to suspend with the lid open. Moonlight uses the same teardown as lid close. It asks the PC to end a **Desktop** session and leaves other apps available to resume. Press **Power** again to wake and reconnect to the app list.

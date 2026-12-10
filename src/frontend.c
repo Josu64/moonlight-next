@@ -18,7 +18,7 @@ extern char **environ;
 enum {
     APP_LIMIT = 128, HOST_UNPAIRED = 3,
     SESSION_END_FAILED = 20, SESSION_LID_CLOSED = 21, SESSION_LID_END_FAILED = 22,
-    SESSION_CONNECTION_ENDED = 23
+    SESSION_CONNECTION_ENDED = 23, SESSION_POWER_SLEEP = 24, SESSION_POWER_END_FAILED = 25
 };
 
 struct app_catalog {
@@ -284,17 +284,19 @@ static int stream_app(struct moonlight_host *host, char *title)
     return status;
 }
 
-static int suspend_for_lid(void)
+static bool lid_is_closed(void)
 {
     const char *lid_path = getenv("MOONLIGHT_LID_STATE_PATH");
     FILE *sensor = lid_path ? fopen(lid_path, "r") : NULL;
     if (!sensor)
-        return 0;
+        return false;
     int state = fgetc(sensor);
     fclose(sensor);
-    if (state != '0')
-        return 0;
+    return state == '0';
+}
 
+static int suspend_handheld(void)
+{
     const char *system = getenv("SYSTEM_PATH");
     char helper[PATH_MAX];
     if (!system)
@@ -358,7 +360,9 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
             ap_quit();
             result = stream_app(catalog->host, catalog->titles[selected]);
             bool lid_closed = result == SESSION_LID_CLOSED || result == SESSION_LID_END_FAILED;
-            int sleep_status = lid_closed ? suspend_for_lid() : 0;
+            bool power_sleep = result == SESSION_POWER_SLEEP || result == SESSION_POWER_END_FAILED;
+            bool suspend_requested = lid_closed || power_sleep;
+            int sleep_status = (power_sleep || (lid_closed && lid_is_closed())) ? suspend_handheld() : 0;
             if (!start_ui(config))
                 return -1;
             if (sleep_status != 0)
@@ -366,9 +370,9 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
 
             if (result == SESSION_CONNECTION_ENDED || result < 0)
                 heading = "Stream disconnected";
-            else if (!lid_closed && result != 0 && result != SESSION_END_FAILED)
+            else if (!suspend_requested && result != 0 && result != SESSION_END_FAILED)
                 heading = "Couldn't start stream";
-            else if (!lid_closed)
+            else if (!suspend_requested)
                 heading = "Checking PC";
         }
 
@@ -384,7 +388,7 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
 
         if (result == SESSION_END_FAILED)
             show_message("The PC did not confirm that the session ended.");
-        else if (result == SESSION_LID_END_FAILED)
+        else if (result == SESSION_LID_END_FAILED || result == SESSION_POWER_END_FAILED)
             show_message("The PC did not confirm that the Desktop session ended.");
     }
 }

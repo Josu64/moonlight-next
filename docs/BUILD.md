@@ -292,6 +292,10 @@ For a playback period comparison, open **Tools → Moonlight Test**, highlight t
 
 After the operator confirms readiness, start Desktop from **Tools → Moonlight Test** on good Wi-Fi, using regular input scheduling. Confirm audio and video, then close the lid for about ten seconds while the handheld is unplugged from USB. Reopen the lid. A short power press is available if the system stays asleep. Check that the app list is usable, then reconnect USB and read the handheld log for lid detection, engine teardown, the NextUI suspend return status, and frontend initialization. Confirm the paired host ended Desktop before starting a second stream. Then reopen Desktop to check picture, audio, and controller response.
 
+### Live power-button test
+
+After the operator confirms readiness, start Desktop from **Tools → Moonlight Test**. With the lid open and USB disconnected, briefly press and release **Power** during the stream. Confirm the handheld suspends. Press **Power** again to wake it and verify the app list reconnects. Reconnect USB and run `rtk proxy make frontend-test-logs` to check power-button detection, Desktop session cleanup, and the NextUI suspend helper's return status. On a separate pass with a fresh ready signal, use Steam Big Picture and verify the host session remains resumable after wake.
+
 ### Live crash test
 
 After the operator confirms readiness, use **Tools → Moonlight Test** on good Wi-Fi with USB connected. Open Desktop and play the flash-and-beep clip on the streamed display. Verify the engine log and take a resource snapshot before streaming, during streaming, after the forced exit, and after the final disconnect. The local helper is `build/phase6/live-crash/check.sh`. Set it up to target the test Pak before the run. Its `snapshot` action reads ION, CMA, PCM, mixer controls, the framebuffer, and Moonlight process state. Its `crash` action verifies that the expected frontend owns the only Moonlight Desktop engine before sending `SIGKILL`.
