@@ -16,6 +16,11 @@ Read [DevelopmentPlan.md](DevelopmentPlan.md), [docs/HARDWARE.md](docs/HARDWARE.
 - Make a local commit when a requested change is complete, unless the maintainer asks otherwise. On longer tasks, commit completed changes separately when each can be reviewed on its own.
 - Review the diff, run the relevant checks available to you, and report any checks that remain pending. Stage only changes belonging to the task. Use a commit message that describes the change.
 
+## Handheld test launch
+
+- Use **Tools → Moonlight Test** to validate candidate changes involving the UI, **B**, **M**, the volume or power buttons, or button chords. Use console-launched streams with the Developer Pak open only for quick checks of ordinary gameplay inputs.
+- Build Moonlight Test from the same source and launcher as Moonlight Next, with separate userdata and logs. Promote the candidate to Moonlight Next after it passes, then smoke-test the regular Pak. See the [handheld testing workflow](docs/BUILD.md#handheld-testing-workflow).
+
 ## Hands-on testing
 
 - For any test that needs an operator at the handheld, Windows PC, or phone, prepare the build, scripts, fixtures, and logs first. End the turn with a short checklist of what to have ready before resuming.

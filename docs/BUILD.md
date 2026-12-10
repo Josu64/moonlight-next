@@ -199,7 +199,7 @@ rtk proxy ssh moonlight-windows 'schtasks.exe /Run /TN Moonlight-Capture-Probe'
 Read the run's `out/<name>.console.log` over SSH for fixture and pilot messages. Preserve the stream through the recording window so the observer can flush its CSV. Then pull the CSV and check the run's `out/<name>.stderr.log` if the task reports a failure. Substitute the Windows profile directory in the transfer command for the first pilot.
 
 ```sh
-rtk proxy scp 'moonlight-windows:C:/Users/<profile>/Documents/NextUI/Moonlight Pak/diagnostics/controller-capture/out/cedar-joint-06.csv' build/phase4/cedar-joint-06-windows.csv
+rtk proxy scp 'moonlight-windows:C:/path/to/Documents/NextUI/Moonlight Pak/diagnostics/controller-capture/out/cedar-joint-06.csv' build/phase4/cedar-joint-06-windows.csv
 ```
 
 The task action checks for existing CSV and console logs before launching the probe.
@@ -233,6 +233,14 @@ For a clean handheld check, launch a staged copy of the Pak with `USERDATA_PATH`
 
 With SDL2, SDL2_ttf, and SDL2_image available through `pkg-config` on the Mac, `rtk proxy make frontend-preview` opens a 720 × 480 window with sample apps. Navigate with the arrow keys and use **A** to confirm and **B** to go back.
 
+### Handheld testing workflow
+
+The tester observed that when a stream starts from the console, the open NextUI menu or Pak can still respond to buttons and flicker over the video. Opening the Developer Pak first lets ordinary gameplay inputs work for quick checks, but **B** closes Developer. A Pak opened from **Tools** goes through NextUI's normal launch and return sequence. [Pinned H700 launcher](https://github.com/LoveRetro/NextUI/blob/39a06deadfdd2bd08209208ff40752c8e51a449d/skeleton/SYSTEM/h700/paks/MinUI.pak/launch.sh#L137-L168)
+
+1. Stage the candidate as **Moonlight Test** alongside Moonlight Next. Use the same source and launcher, and give the test Pak its own userdata, pairing identity, and log so it can be tested independently.
+2. Launch **Tools → Moonlight Test** for UI and overlay checks, **B**, **M**, volume, power, and any button chord. Check both SDL and the dedicated evdev reader when a change affects both paths. Use the console with Developer open only for quick checks of ordinary gameplay inputs. Follow the [ready handshake](../AGENTS.md#hands-on-testing) for each pass that needs the tester.
+3. After the candidate passes, deploy it to **Moonlight Next** and smoke-test the normal Tools launch, streaming, and return to NextUI. Once Moonlight Test launches successfully, preserve the old **Moonlight Input Test** diagnostic logs and remove that old Pak if it is installed.
+
 ### Verify streaming settings
 
 Use `rtk proxy make frontend-preview` to check the menus with in-memory settings. On the regular handheld Pak, `rtk proxy make frontend-check` prints the first saved PC's effective settings and lists its apps. For a clean or migration test, use the staged Pak's `launch.sh --check` with `USERDATA_PATH` pointing to an empty directory or a directory with an older `Moonlight/hosts.tsv` fixture. To check a specific PC in a multi-PC fixture, place it first. Use a separately paired test client for live checks. A newly paired Vibepollo client may need **Launch applications** in **Client Management**.
@@ -242,7 +250,7 @@ Use `rtk proxy make frontend-preview` to check the menus with in-memory settings
 3. Use **Restore defaults** in global **Settings** and press **Start**. Verify the factory 8,000 kbps on an inheriting PC and verify that a PC with an explicit bitrate keeps its value.
 4. For a live Desktop pass, compare the engine's `Stream 720 x 480, 60 fps, … kbps` log line with the expected bitrate and confirm the exit status. Follow the [handheld test handshake](../AGENTS.md#hands-on-testing) for each pass.
 
-For a scaling check, start Desktop in the staged Pak with 640 × 480 and **Fit Height** on the RG34XX-SP. Repeat with 768 × 432 and then 1280 × 720 using **Fit Width**. Check the Windows virtual-display mode and the engine's `Stream`, `Decoded video`, and `Video scaling` lines. Open and close the overlay to check that the bars and picture position stay consistent. Record the effective decoder and presented FPS while the host shows continuous motion. Repeat on each target model at its own output size.
+For a scaling check, start Desktop from **Tools → Moonlight Test** with 640 × 480 and **Fit Height** on the RG34XX-SP. Repeat with 768 × 432 and then 1280 × 720 using **Fit Width**. Check the Windows virtual-display mode and the engine's `Stream`, `Decoded video`, and `Video scaling` lines. Open and close the overlay to check that the bars and picture position stay consistent. Record the effective decoder and presented FPS while the host shows continuous motion. Repeat on each target model at its own output size.
 
 ### Test the dedicated reader on other H700 models
 
@@ -276,14 +284,14 @@ If Moonlight Next fails to start on the verified H700 firmware, use `rtk proxy m
 
 The Windows project has `diagnostics/moonlight-audio-sync.mp4`, a 90-second clip with a simultaneous center flash and tone every two seconds. Start a Desktop stream after the operator confirms readiness. Play the clip fullscreen on the streamed display at a location with reliable Wi-Fi and check several pulses. Reproduce the weak-signal condition, return to good coverage, and check the pulse alignment again. End the stream cleanly and read the `Audio summary` line from the handheld log for concealed blocks, queue resets, and peak queued bytes. Restarting the stream before collecting those observations would reset the queue and lose the recovery measurement. [Playback queue bench results](BENCHMARKS.md#sdl-audio-playback-queue-recovery)
 
-For a playback period comparison, use **Tools → Moonlight Input Test → X · Customize → Audio period** and press **Start** to save. Compare **4096 samples** and **1024 samples** with a new ready signal before each pass. Use the same content, duration, stream settings, volume, and Wi-Fi location. Listen for relative delay, clicks, and gaps. End each stream cleanly and capture the test Pak log before relaunching it. Compare the negotiated period, SDL queue percentiles, concealed blocks, queue resets, and logged ALSA underruns. [Live comparison](BENCHMARKS.md#live-playback-period-comparison)
+For a playback period comparison, open **Tools → Moonlight Test**, highlight the PC, use **X · Customize → Audio period**, and press **Start** to save. Compare **4096 samples** and **1024 samples** with a new ready signal before each pass. Use the same content, duration, stream settings, volume, and Wi-Fi location. Listen for relative delay, clicks, and gaps. End each stream cleanly and capture the test Pak log before relaunching it. Compare the negotiated period, SDL queue percentiles, concealed blocks, queue resets, and logged ALSA underruns. [Live comparison](BENCHMARKS.md#live-playback-period-comparison)
 
 ### Live lid test
 
-Start Desktop on good Wi-Fi after the operator confirms readiness, using regular input scheduling. Confirm audio and video, then close the lid for about ten seconds while the handheld is unplugged from USB. Reopen the lid. A short power press is available if the system stays asleep. Check that the app list is usable, then reconnect USB and read the handheld log for lid detection, engine teardown, the NextUI suspend return status, and frontend initialization. Confirm the paired host ended Desktop before starting a second stream. Then reopen Desktop to check picture, audio, and controller response.
+After the operator confirms readiness, start Desktop from **Tools → Moonlight Test** on good Wi-Fi, using regular input scheduling. Confirm audio and video, then close the lid for about ten seconds while the handheld is unplugged from USB. Reopen the lid. A short power press is available if the system stays asleep. Check that the app list is usable, then reconnect USB and read the handheld log for lid detection, engine teardown, the NextUI suspend return status, and frontend initialization. Confirm the paired host ended Desktop before starting a second stream. Then reopen Desktop to check picture, audio, and controller response.
 
 ### Live crash test
 
-After the operator confirms readiness, use the regular streaming Pak on good Wi-Fi with USB connected. Open Desktop and play the flash-and-beep clip on the streamed display. Verify the engine log and take a resource snapshot before streaming, during streaming, after the forced exit, and after the final disconnect. The prepared local helper is `build/phase6/live-crash/check.sh`. Its `snapshot` action reads ION, CMA, PCM, mixer controls, the framebuffer, and Moonlight process state. Its `crash` action verifies that the installed frontend owns the only Moonlight Desktop engine before sending `SIGKILL`.
+After the operator confirms readiness, use **Tools → Moonlight Test** on good Wi-Fi with USB connected. Open Desktop and play the flash-and-beep clip on the streamed display. Verify the engine log and take a resource snapshot before streaming, during streaming, after the forced exit, and after the final disconnect. The local helper is `build/phase6/live-crash/check.sh`. Set it up to target the test Pak before the run. Its `snapshot` action reads ION, CMA, PCM, mixer controls, the framebuffer, and Moonlight process state. Its `crash` action verifies that the expected frontend owns the only Moonlight Desktop engine before sending `SIGKILL`.
 
 Check that the frontend shows the stream error. Before dismissing it, verify that the PCM device is closed and that the digital playback gain and mixer fingerprint match the pre-stream values. Confirm that the app list returns after dismissal. Open Desktop again, verify restored picture, sound, and controls, and exit with the normal disconnect chord. Confirm that the paired host is idle, compare final resource counters with the pre-stream snapshot, and back out to NextUI.
