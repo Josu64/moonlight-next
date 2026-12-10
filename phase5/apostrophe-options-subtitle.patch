@@ -1,7 +1,8 @@
 diff --git a/include/apostrophe_widgets.h b/include/apostrophe_widgets.h
+index cb1dd4b..516d35f 100644
 --- a/include/apostrophe_widgets.h
 +++ b/include/apostrophe_widgets.h
-@@ -138,6 +138,7 @@
+@@ -138,6 +138,7 @@ typedef struct {
      ap_option     *options;        /* Array of available options */
      int            option_count;
      int            selected_option;/* Currently selected option index */
@@ -9,10 +10,40 @@ diff --git a/include/apostrophe_widgets.h b/include/apostrophe_widgets.h
  } ap_options_item;
 
  typedef struct {
-@@ -1046,6 +1047,10 @@
+@@ -167,6 +168,9 @@ typedef struct {
+     int              visible_start_index;
+ } ap_options_list_result;
+
++int ap_subtitle_height(void);
++void ap_draw_subtitle(const char *text, int x, int title_bottom, int width,
++                      bool centered, bool selected);
+ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result);
+
+ /* ═══════════════════════════════════════════════════════════════════════════
+@@ -1046,6 +1050,30 @@ static inline void ap__options_finish_changed(ap_options_list_result *result,
      *running = false;
  }
 
++enum { AP__SUBTITLE_GAP = 1 };
++
++static TTF_Font *ap__subtitle_font(void) {
++    return ap_get_font(AP_FONT_TINY);
++}
++
++int ap_subtitle_height(void) {
++    return AP_DS(AP__SUBTITLE_GAP) + TTF_FontHeight(ap__subtitle_font());
++}
++
++void ap_draw_subtitle(const char *text, int x, int title_bottom, int width,
++                      bool centered, bool selected) {
++    TTF_Font *font = ap__subtitle_font();
++    ap_theme *theme = ap_get_theme();
++    if (centered)
++        x += (width - ap_measure_text_ellipsized(font, text, width)) / 2;
++    ap_draw_text_ellipsized(font, text, x, title_bottom + AP_DS(AP__SUBTITLE_GAP),
++                            selected ? theme->highlighted_text : theme->hint, width);
++}
++
 +static bool ap__options_has_subtitle(const ap_options_item *item) {
 +    return item->subtitle && item->subtitle[0];
 +}
@@ -20,14 +51,14 @@ diff --git a/include/apostrophe_widgets.h b/include/apostrophe_widgets.h
  int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result) {
      if (!opts || !result) return AP_ERROR;
      if (!opts->items || opts->item_count <= 0) return AP_ERROR;
-@@ -1068,13 +1073,24 @@
+@@ -1068,13 +1096,24 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
      int pill_pad = AP_DS(AP__BUTTON_PADDING);
      int item_gap = AP_DS(2);
      int arrow_w  = AP_DS(12);
 +    int label_height = TTF_FontHeight(label_font);
-+    int subtitle_height = TTF_FontHeight(value_font);
-+    int subtitle_gap = AP_DS(1);
-+    int subtitle_extra = SDL_max(0, label_height + subtitle_gap + subtitle_height + AP_DS(2) - pill_h);
++    int value_height = TTF_FontHeight(value_font);
++    int subtitle_height = ap_subtitle_height();
++    int subtitle_extra = SDL_max(0, label_height + subtitle_height + AP_DS(2) - pill_h);
 +    int subtitle_count = 0;
 +    for (int i = 0; i < opts->item_count; ++i)
 +        subtitle_count += ap__options_has_subtitle(&opts->items[i]);
@@ -47,7 +78,7 @@ diff --git a/include/apostrophe_widgets.h b/include/apostrophe_widgets.h
 
      int cursor = opts->initial_selected_index;
      if (cursor < 0) cursor = 0;
-@@ -1260,7 +1276,12 @@
+@@ -1260,7 +1299,12 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
              scroll_top = cursor - max_visible + 1;
 
          /* Pill animation */
@@ -61,7 +92,7 @@ diff --git a/include/apostrophe_widgets.h b/include/apostrophe_widgets.h
 
          if (cursor != last_cursor) {
              pill_from_y     = (float)pill_prev_target_y;
-@@ -1283,8 +1304,8 @@
+@@ -1283,8 +1327,8 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
              if (t < 1.0f) ap_request_frame();
              if (pill_anim_y < (float)content_y)
                  pill_anim_y = (float)content_y;
@@ -72,7 +103,7 @@ diff --git a/include/apostrophe_widgets.h b/include/apostrophe_widgets.h
          }
 
          /* Render */
-@@ -1298,20 +1319,16 @@
+@@ -1298,20 +1342,16 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
          }
 
          /* Draw animated pill background */
@@ -84,10 +115,9 @@ diff --git a/include/apostrophe_widgets.h b/include/apostrophe_widgets.h
 -        if (pill_row_idx < 0) pill_row_idx = 0;
 -        if (pill_row_idx >= max_visible) pill_row_idx = max_visible - 1;
 -        int highlight_idx = scroll_top + pill_row_idx;
--
 +        ap_draw_pill(margin, (int)pill_anim_y, available_w, selected_height, theme->highlight);
 +        int pill_center_y = (int)pill_anim_y + selected_height / 2;
-+
+
 +        int item_y = content_y;
          for (int i = 0; i < max_visible && (scroll_top + i) < opts->item_count; i++) {
 -            int idx = scroll_top + i;
@@ -102,30 +132,29 @@ diff --git a/include/apostrophe_widgets.h b/include/apostrophe_widgets.h
 
              const char *label = item->label ? item->label : "";
              const char *value = "";
-@@ -1366,8 +1383,9 @@
+@@ -1366,8 +1406,9 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
              {
                  ap_color label_color = is_selected ? theme->highlighted_text : theme->text;
                  ap_color value_color = is_selected ? theme->highlighted_text : theme->hint;
 -                int label_y = item_y + (pill_h - TTF_FontHeight(label_font)) / 2;
 -                int value_y = item_y + (pill_h - TTF_FontHeight(value_font)) / 2;
-+                int text_height = label_height + (has_subtitle ? subtitle_gap + subtitle_height : 0);
++                int text_height = label_height + (has_subtitle ? subtitle_height : 0);
 +                int label_y = item_y + (item_height - text_height) / 2;
-+                int value_y = item_y + (item_height - subtitle_height) / 2;
++                int value_y = item_y + (item_height - value_height) / 2;
                  int content_right = margin + available_w - pill_pad;
                  int max_value_w = inner_w - max_label_w - gap_w - right_decor_w;
                  int draw_value_w = (value_w <= max_value_w) ? value_w
-@@ -1379,6 +1397,10 @@
+@@ -1379,6 +1420,9 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
                      label_y,
                      label_color,
                      max_label_w);
-+                if (has_subtitle) {
-+                    ap_draw_text_ellipsized(value_font, item->subtitle, margin + pill_pad,
-+                        label_y + label_height + subtitle_gap, value_color, max_label_w);
-+                }
++                if (has_subtitle)
++                    ap_draw_subtitle(item->subtitle, margin + pill_pad,
++                        label_y + label_height, max_label_w, false, is_selected);
 
                  if (show_standard_arrows) {
                      int right_arrow_x = content_right - arrow_w;
-@@ -1410,6 +1432,7 @@
+@@ -1410,6 +1454,7 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
                          max_value_w);
                  }
              }

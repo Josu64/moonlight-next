@@ -68,12 +68,14 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
   - **Input before render** is available per PC in version 0.0.11. [Optimization notes](CEDAR_OPTIMIZATION.md#input-before-render)
 - [x] Add global streaming defaults and per-PC overrides. A scripted macOS UI check covered custom bitrate, saving and canceling, and restoring inheritance. The H700 frontend loaded empty, legacy, inherited, and overridden data in isolation.
 - [x] Pair from the clean Moonlight Settings Test Pak and confirm the live Desktop requests for the 12 Mbps global bitrate, a 4 Mbps PC override, and a return to 12 Mbps after selecting **Default**. [Settings controls](UI.md#streaming-settings)
+- [x] Show PC names in the saved list and the address and name on the connection screen. Verify the named and address-only cases in the macOS preview and stage the candidate in Moonlight Test. [Host setup](UI.md#host-setup)
+- [ ] Verify the new PC list and connection screen through **Tools → Moonlight Test** on the RG34XX-SP.
 
 ## Phase 6 packaging and reliability
 
 - [x] Install and update **Moonlight Test** alongside Moonlight Next from the shared build. Verify both test executables and the isolated test profile over USB ADB. [Test workflow](BUILD.md#handheld-testing-workflow)
 - [x] Open **Moonlight Test** from Tools, pair its separate test client, and verify that a fresh process can list the host's apps.
-- [ ] Verify a Desktop stream and return to NextUI from **Moonlight Test**.
+- [x] Verify a stream and clean session teardown from **Moonlight Test**. [Hardware results](HARDWARE.md#nextui-paths)
 - [x] Reproduce SDL audio backlog on the handheld and verify a bounded playback queue with paced and burst delivery. [Audio bench results](BENCHMARKS.md#sdl-audio-playback-queue-recovery)
 - [x] Test audio and video sync through a live Wi-Fi dropout and recovery. The stream recovered in sync in the reported run. [Live and bench results](BENCHMARKS.md#sdl-audio-playback-queue-recovery)
 - [x] Verify the RG34XX-SP can negotiate 1,024 samples and reduce its pending SDL audio queue in a paced offline test. [Playback period comparison](BENCHMARKS.md#comparing-playback-periods-on-the-rg34xx-sp)

@@ -12,6 +12,8 @@ The macOS preview rendered the first host and app screens at 720 × 480 with the
 
 **Add PC** looks for IPv4 GameStream hosts over mDNS. **Enter address** accepts an IPv4 address or DNS hostname when discovery misses. For an unpaired PC, the handheld shows a PIN while the engine waits for approval on the host. A successful pairing check saves the endpoint to the host list. Saving the same address and port again selects the existing entry. The legacy PC is imported on first launch and uses the same existing client identity. [Vibepollo pairing instructions](https://github.com/Nonary/Vibepollo/blob/c286d08628ea059d013e94c65869e4260576d2d0/docs/getting_started.md#configuration)
 
+The saved PC list shows the PC name when one is available and uses the saved address otherwise. A manually entered IP can reuse the name from a matching discovery result. The connection screen shows the saved address as its title and the PC name underneath, using the same subtitle style as **experimental** in Settings.
+
 The installed H700 build discovered the Windows PC, migrated its saved entry, and listed all four apps. The December 3, 2026 live PIN test paired a fresh temporary identity from the handheld. A fresh frontend process reopened the saved PC and retrieved all four apps. The temporary authorization and test Pak were removed. The normal Moonlight Preview pairing was checked separately afterward.
 
 ## Streaming settings

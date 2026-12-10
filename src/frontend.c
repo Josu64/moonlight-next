@@ -31,7 +31,7 @@ static const char engine[] = "./engine.sh";
 static const char connecting_to_pc[] = "Connecting to PC";
 static const char reconnecting_to_pc[] = "Reconnecting to PC";
 
-static bool connect_to_pc(struct app_catalog *catalog, const char *heading);
+static bool connect_to_pc(struct app_catalog *catalog, const char *status);
 
 static bool is_rg34xxsp(void)
 {
@@ -535,7 +535,7 @@ static bool pair_saved_pc(struct moonlight_host *host)
     return result == AP_OK;
 }
 
-static void draw_pc_connection(const char *heading, const char *message)
+static void draw_pc_connection(const struct moonlight_host *host, const char *status)
 {
     const int margin = AP_S(40);
     const int screen_width = ap_get_screen_width();
@@ -545,16 +545,25 @@ static void draw_pc_connection(const char *heading, const char *message)
     ap_footer_item footer = { .button = AP_BTN_B, .label = "BACK" };
 
     ap_draw_background();
-    ap_draw_text_wrapped(ap_get_font(AP_FONT_LARGE), heading, margin, center - AP_S(55),
-                         width, theme->text, AP_ALIGN_CENTER);
-    int message_height = ap_draw_text_wrapped(ap_get_font(AP_FONT_MEDIUM), message, margin,
-                                              center, width, theme->hint, AP_ALIGN_CENTER);
+    TTF_Font *title_font = ap_get_font(AP_FONT_LARGE);
+    int title_width = ap_measure_text_ellipsized(title_font, host->address, width);
+    int title_y = center - AP_S(65);
+    ap_draw_text_ellipsized(title_font, host->address, (screen_width - title_width) / 2,
+                            title_y, theme->text, width);
+    int title_bottom = title_y + TTF_FontHeight(title_font);
+    if (strcmp(host->address, host->label) != 0) {
+        ap_draw_subtitle(host->label, margin, title_bottom, width, true, false);
+        title_bottom += ap_subtitle_height();
+    }
+    int status_y = title_bottom + AP_S(24);
+    int status_height = ap_draw_text_wrapped(ap_get_font(AP_FONT_MEDIUM), status, margin,
+                                             status_y, width, theme->hint, AP_ALIGN_CENTER);
     int active_dot = (SDL_GetTicks() / 200) % 3;
     ap_color inactive_dot = theme->text;
     inactive_dot.a /= 3;
     for (int dot = 0; dot < 3; ++dot) {
         int x = screen_width / 2 + (dot - 1) * AP_S(18);
-        ap_draw_circle(x, center + message_height + AP_S(26), AP_S(6),
+        ap_draw_circle(x, status_y + status_height + AP_S(26), AP_S(6),
                        dot == active_dot ? theme->text : inactive_dot);
     }
     ap_draw_footer(&footer, 1);
@@ -562,15 +571,13 @@ static void draw_pc_connection(const char *heading, const char *message)
     ap_present();
 }
 
-static bool connect_to_pc(struct app_catalog *catalog, const char *heading)
+static bool connect_to_pc(struct app_catalog *catalog, const char *status)
 {
     struct moonlight_host *host = catalog->host;
     char port[6];
     snprintf(port, sizeof(port), "%u", host->port);
     char *argv[] = { (char *)engine, "list", host->address, port, NULL };
 
-    char waiting[sizeof(host->label) + 24];
-    snprintf(waiting, sizeof(waiting), "Waiting for %s…", host->label);
     Uint32 retry_at = SDL_GetTicks();
     Uint32 retry_delay = 0;
     FILE *output = NULL;
@@ -628,7 +635,7 @@ static bool connect_to_pc(struct app_catalog *catalog, const char *heading)
                 return false;
             }
         }
-        draw_pc_connection(heading, retry_delay ? waiting : host->label);
+        draw_pc_connection(host, retry_delay ? "Waiting for PC…" : status);
     }
 }
 
@@ -663,6 +670,9 @@ static int select_pc_to_add(struct host_list *found, struct moonlight_host *host
         show_message("Enter a valid IP address or hostname.");
         return AP_ERROR;
     }
+    int discovered = find_host(found, host);
+    if (discovered >= 0)
+        *host = found->entries[discovered];
     return AP_OK;
 }
 
@@ -876,10 +886,8 @@ static void update_host_footer(ap_list_opts *options, int cursor, void *userdata
 static int select_host_menu(struct host_list *saved, const char *product_name, int selected, bool *customize)
 {
     ap_list_item items[HOST_LIMIT + 2] = {0};
-    for (int i = 0; i < saved->count; ++i) {
+    for (int i = 0; i < saved->count; ++i)
         items[i].label = saved->entries[i].label;
-        items[i].trailing_text = saved->entries[i].address;
-    }
     items[saved->count].label = "Add PC";
     items[saved->count + 1].label = "Settings";
     ap_status_bar_opts status = { .show_battery = true, .show_wifi = true };
