@@ -237,9 +237,11 @@ With SDL2, SDL2_ttf, and SDL2_image available through `pkg-config` on the Mac, `
 
 The tester observed that when a stream starts from the console, the open NextUI menu or Pak can still respond to buttons and flicker over the video. Opening the Developer Pak first lets ordinary gameplay inputs work for quick checks, but **B** closes Developer. A Pak opened from **Tools** goes through NextUI's normal launch and return sequence. [Pinned H700 launcher](https://github.com/LoveRetro/NextUI/blob/39a06deadfdd2bd08209208ff40752c8e51a449d/skeleton/SYSTEM/h700/paks/MinUI.pak/launch.sh#L137-L168)
 
-1. Stage the candidate as **Moonlight Test** alongside Moonlight Next. Use the same source and launcher, and give the test Pak its own userdata, pairing identity, and log so it can be tested independently.
+1. Run `rtk proxy make frontend-test-deploy` to build and install **Moonlight Test** alongside Moonlight Next over USB ADB. Rerun it to refresh the test build after exiting Moonlight. Both Paks use the same source and launcher. Moonlight Test stores its settings and pairing identity under `$USERDATA_PATH/MoonlightTest` and writes `$LOGS_PATH/moonlight-test.txt`. Pair the test client separately the first time.
 2. Launch **Tools → Moonlight Test** for UI and overlay checks, **B**, **M**, volume, power, and any button chord. Check both SDL and the dedicated evdev reader when a change affects both paths. Use the console with Developer open only for quick checks of ordinary gameplay inputs. Follow the [ready handshake](../AGENTS.md#hands-on-testing) for each pass that needs the tester.
 3. After the candidate passes, deploy it to **Moonlight Next** and smoke-test the normal Tools launch, streaming, and return to NextUI.
+
+Use `rtk proxy make frontend-test-check` for an unattended check of the test profile and `rtk proxy make frontend-test-logs` to read the latest test launch log over ADB.
 
 ### Verify streaming settings
 

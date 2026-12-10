@@ -28,7 +28,6 @@ struct app_catalog {
 };
 
 static const char engine[] = "./engine.sh";
-static const char product_name[] = "Moonlight Next";
 static const char connecting_to_pc[] = "Connecting to PC";
 static const char reconnecting_to_pc[] = "Reconnecting to PC";
 
@@ -874,7 +873,7 @@ static void update_host_footer(ap_list_opts *options, int cursor, void *userdata
     options->secondary_action_button = is_pc ? AP_BTN_X : AP_BTN_NONE;
 }
 
-static int select_host_menu(struct host_list *saved, int selected, bool *customize)
+static int select_host_menu(struct host_list *saved, const char *product_name, int selected, bool *customize)
 {
     ap_list_item items[HOST_LIMIT + 2] = {0};
     for (int i = 0; i < saved->count; ++i) {
@@ -990,6 +989,9 @@ int main(int argc, char **argv)
     if (check)
         return prepared == 0 ? check_apps(&saved) : 1;
 
+    const char *product_name = getenv("MOONLIGHT_PRODUCT_NAME");
+    if (!product_name || !*product_name)
+        product_name = "Moonlight Next";
     ap_config config = { .window_title = product_name, .is_nextui = true };
     if (!start_ui(&config))
         return 1;
@@ -1000,7 +1002,7 @@ int main(int argc, char **argv)
         exit_status = 1;
     }
     bool customize;
-    while (exit_status == 0 && (selected = select_host_menu(&saved, selected, &customize)) >= 0) {
+    while (exit_status == 0 && (selected = select_host_menu(&saved, product_name, selected, &customize)) >= 0) {
         if (customize) {
             if (selected < saved.count)
                 edit_stream_settings(path, &saved, &saved.entries[selected]);

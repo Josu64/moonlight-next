@@ -10,12 +10,23 @@ if [ "${PLATFORM:-}" != h700 ]; then
     echo 'Moonlight Next requires NextUI h700.' >&2
     exit 1
 fi
+case "${pak_dir##*/}" in
+    'Moonlight Test.pak')
+        export MOONLIGHT_PRODUCT_NAME='Moonlight Test'
+        userdata="$USERDATA_PATH/MoonlightTest"
+        log_name=moonlight-test.txt
+        ;;
+    *)
+        export MOONLIGHT_PRODUCT_NAME='Moonlight Next'
+        userdata="$USERDATA_PATH/Moonlight"
+        log_name=moonlight-next.txt
+        ;;
+esac
 if [ "$#" -eq 0 ]; then
     : "${LOGS_PATH:?NextUI did not provide LOGS_PATH}"
-    exec >"$LOGS_PATH/moonlight-next.txt" 2>&1
+    exec >"$LOGS_PATH/$log_name" 2>&1
 fi
 
-userdata="$USERDATA_PATH/Moonlight"
 umask 077
 export MOONLIGHT_HOSTS="$userdata/hosts.tsv" MOONLIGHT_KEYDIR="$userdata/keys"
 export MOONLIGHT_MOUSE_SPEED_FILE="$userdata/mouse-speed"

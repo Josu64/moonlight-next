@@ -6,12 +6,17 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 . "$root/scripts/adb-target.sh"
 
 tools=/mnt/SDCARD/Tools/h700
-pak_name='Moonlight Next.pak'
-pak="$tools/$pak_name"
 preview_pak="$tools/Moonlight Preview.pak"
 system=/mnt/SDCARD/.system/h700
 userdata=/mnt/SDCARD/.userdata/h700
 action=${1:-}
+
+case "$action" in
+    test-*) product_name='Moonlight Test'; log_name=moonlight-test.txt ;;
+    *) product_name='Moonlight Next'; log_name=moonlight-next.txt ;;
+esac
+pak_name="$product_name.pak"
+pak="$tools/$pak_name"
 
 case "$action" in
     install)
@@ -23,8 +28,8 @@ case "$action" in
         esac
         [ "${#host}" -le 253 ] && [ "${#label}" -le 127 ] || exit 2
         ;;
-    update|check|discover|logs|package) ;;
-    *) echo 'Usage: frontend-device.sh install [HOST [NAME]] | update | check | discover | logs | package' >&2; exit 2 ;;
+    update|check|discover|logs|package|test-deploy|test-check|test-logs) ;;
+    *) echo 'Usage: frontend-device.sh install [HOST [NAME]] | update | check | discover | logs | package | test-deploy | test-check | test-logs' >&2; exit 2 ;;
 esac
 
 if [ "$action" != package ]; then
@@ -32,13 +37,13 @@ if [ "$action" != package ]; then
     require_target
     device_shell "test -x '$system/bin/nextval.elf' && test -d '$tools'" >/dev/null
     case "$action" in
-        check|discover)
+        check|discover|test-check)
             device_shell "DEVICE=\"\${DEVICE:-\$(uname -n)}\" PLATFORM=h700 SDCARD_PATH=/mnt/SDCARD SYSTEM_PATH='$system' \
-USERDATA_PATH='$userdata' '$pak/launch.sh' --$action"
+USERDATA_PATH='$userdata' '$pak/launch.sh' --${action#test-}"
             exit
             ;;
-        logs)
-            device_shell "cat '$userdata/logs/moonlight-next.txt'"
+        logs|test-logs)
+            device_shell "cat '$userdata/logs/$log_name'"
             exit
             ;;
     esac
@@ -74,6 +79,18 @@ source_pak="$local_stage/pak"
 mkdir -p "$source_pak/bin"
 install -m 755 "$root/phase5/launch.sh" "$root/phase5/engine.sh" "$source_pak/"
 cp "$root/phase5/pak.json" "$source_pak/"
+if [ "$action" = test-deploy ]; then
+    python3 -c '
+import json
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1])
+metadata = json.loads(path.read_text())
+metadata["name"] = sys.argv[2]
+path.write_text(json.dumps(metadata, indent=2) + "\n")
+' "$source_pak/pak.json" "$product_name"
+fi
 if [ "$action" = install ] && [ -n "$host" ]; then
     printf '%s\n' "$host" > "$source_pak/host"
     printf '%s\n' "$label" > "$source_pak/host-label"
@@ -131,9 +148,9 @@ test -x pak/launch.sh
 test -x pak/engine.sh
 test -x pak/bin/moonlight
 test -x pak/bin/moonlight-frontend
-if [ '$action' = update ]; then
+if [ '$action' = update ] || { [ '$action' = test-deploy ] && [ -e '$pak' ]; }; then
     installed='$pak'
-    if [ -e '$preview_pak' ]; then
+    if [ '$action' = update ] && [ -e '$preview_pak' ]; then
         if [ -e '$pak' ]; then
             echo 'Both Moonlight Next and Moonlight Preview are installed. Resolve the duplicate before updating.' >&2
             exit 1
@@ -158,4 +175,4 @@ else
     mv -nT pak '$pak'
 fi
 test ! -e pak"
-printf '%s\n' 'Tools → Moonlight Next is ready.'
+printf 'Tools → %s is ready.\n' "$product_name"

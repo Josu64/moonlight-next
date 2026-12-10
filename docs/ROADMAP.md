@@ -71,6 +71,8 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 
 ## Phase 6 packaging and reliability
 
+- [x] Install and update **Moonlight Test** alongside Moonlight Next from the shared build. Verify both test executables and the isolated test profile over USB ADB. [Test workflow](BUILD.md#handheld-testing-workflow)
+- [ ] Open **Moonlight Test** from Tools, pair its separate test client, and verify a Desktop stream and return to NextUI.
 - [x] Reproduce SDL audio backlog on the handheld and verify a bounded playback queue with paced and burst delivery. [Audio bench results](BENCHMARKS.md#sdl-audio-playback-queue-recovery)
 - [x] Test audio and video sync through a live Wi-Fi dropout and recovery. The stream recovered in sync in the reported run. [Live and bench results](BENCHMARKS.md#sdl-audio-playback-queue-recovery)
 - [x] Verify the RG34XX-SP can negotiate 1,024 samples and reduce its pending SDL audio queue in a paced offline test. [Playback period comparison](BENCHMARKS.md#comparing-playback-periods-on-the-rg34xx-sp)
