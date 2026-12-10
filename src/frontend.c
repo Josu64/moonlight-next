@@ -372,14 +372,20 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
             bool lid_closed = result == SESSION_LID_CLOSED || result == SESSION_LID_END_FAILED;
             bool power_sleep = result == SESSION_POWER_SLEEP || result == SESSION_POWER_END_FAILED;
             bool suspend_requested = lid_closed || power_sleep;
+            bool sleep_end_failed = result == SESSION_LID_END_FAILED || result == SESSION_POWER_END_FAILED;
+            bool end_on_sleep = end_session_on_sleep(catalog->host);
             int sleep_status = (power_sleep || (lid_closed && lid_is_closed())) ? suspend_handheld() : 0;
-            resume_after_wake = sleep_status == 0 &&
-                (result == SESSION_LID_CLOSED || result == SESSION_POWER_SLEEP) &&
-                !end_session_on_sleep(catalog->host);
+            resume_after_wake = suspend_requested && sleep_status == 0 && !sleep_end_failed && !end_on_sleep;
             if (!start_ui(config))
                 return -1;
             if (sleep_status != 0)
                 show_message("Stream closed. The handheld couldn't suspend.");
+            if (sleep_end_failed)
+                show_message("The PC did not confirm that the session ended.");
+            if (suspend_requested && end_on_sleep) {
+                resume = false;
+                continue;
+            }
 
             if (result == SESSION_CONNECTION_ENDED || result < 0)
                 heading = "Stream disconnected";
@@ -402,7 +408,7 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
         *catalog = refreshed;
         resume = resume_after_wake && refreshed_index >= 0;
 
-        if (result == SESSION_END_FAILED || result == SESSION_LID_END_FAILED || result == SESSION_POWER_END_FAILED)
+        if (result == SESSION_END_FAILED)
             show_message("The PC did not confirm that the session ended.");
         else if (result == SESSION_NOT_RESUMABLE || (resume_after_wake && !resume))
             show_message("The session is no longer available to resume.");

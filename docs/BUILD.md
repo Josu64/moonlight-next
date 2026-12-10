@@ -296,7 +296,7 @@ Set **Session on sleep** to **End** for the saved PC. After the operator confirm
 
 Use **Tools → Moonlight Test** and the same saved PC and app for both passes. Set **Session on sleep** to **Resume** in global Settings and leave the saved PC on **Default**. After the operator confirms readiness, start Steam Big Picture. With the lid open and USB disconnected, briefly press and release **Power** during the stream. Confirm the handheld suspends. Press **Power** again and verify picture, audio, and controls resume automatically. Reconnect USB and run `rtk proxy make frontend-test-logs` to check the suspend helper and the engine's resume log.
 
-Set the saved PC's override to **End** and repeat with a fresh ready signal. After wake, verify the app list reappears and the host confirmed the session ended. Use paired host status when available to verify the app is idle. Follow the same procedure with the lid if testing lid-triggered suspend.
+Set the saved PC's override to **End** and repeat with a fresh ready signal. After wake, verify the selected app is still highlighted and the app list appears immediately, with no **Reconnecting to PC** screen. Verify the host confirmed the session ended. Use paired host status when available to verify the app is idle. Follow the same procedure with the lid if testing lid-triggered suspend.
 
 ### Live crash test
 
