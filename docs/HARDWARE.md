@@ -130,6 +130,8 @@ The tester confirmed both indicators worked over live Desktop video with Stream 
 
 On December 10, 2026, the tester verified the keyboard composer on the RG34XX-SP running NextUI `39a06de` with Moonlight Test `aa20fda`. With both the dedicated evdev and SDL readers, a mixed text and **Ctrl + A** draft reached the editor and **Start** returned to the Desktop stream. **M + R1** opened the keyboard, and **B** discarded a draft and returned directly to the stream. The tester also confirmed the solid theme fills in the dedicated-reader pass. The USB ADB logs identify both readers and the 720 × 480, 60 FPS, 8 Mbps requests. Filtered logs are under ignored `build/keyboard-shortcut/`.
 
+The **0.3.2** SDL pass used Moonlight Test `0b326c2` on the same handheld and firmware. The tester confirmed the keyboard panel looked right and that adjacent and separated repeated letters in the draft all reached the PC after **Start**. ARM64 fixtures exercised **Finish shortcut** and the physical **Y** button through both SDL and evdev, and verified that **Y** kept the selected key. [Vibepollo Windows text handling](https://github.com/Nonary/Vibepollo/blob/c286d08628ea059d013e94c65869e4260576d2d0/src/platform/windows/input.cpp#L1328-L1362)
+
 ## NextUI paths
 
 - ADB sees `/mnt/SDCARD` as a symlink to `/mnt/sdcard`, mounted from this unit's firmware data partition. The streaming Pak installs at `/mnt/SDCARD/Tools/h700/Moonlight Next.pak`. `Moonlight.pak` is the Phase 1 smoke test.
