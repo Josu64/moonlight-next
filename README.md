@@ -1,12 +1,12 @@
 # Moonlight Next
 
-Moonlight Next is a native Moonlight-compatible game-streaming Pak for NextUI on Anbernic H700 handhelds. The current build is **0.2.2**. Development and live streaming tests have focused on the **RG34XX-SP** with **Vibepollo on Windows**.
+Moonlight Next is a native Moonlight-compatible game-streaming Pak for NextUI on Anbernic H700 handhelds. The current build is **0.3.0**. Development and live streaming tests have focused on the **RG34XX-SP** with **Vibepollo on Windows**.
 
 The default stream requests **720 × 480 at 60 FPS**, H.264, and 8 Mbps. The install archive uses FFmpeg. A development install with the local Cedar runtime can use hardware decoding at 720 × 480 and 60 FPS, with FFmpeg fallback. [Hardware and testing notes](docs/HARDWARE.md) · [Build and deployment](docs/BUILD.md)
 
 ## Install and pair
 
-1. Extract `Moonlight-Next-0.2.2-h700.tar.gz` and copy the entire **Moonlight Next.pak** folder into **Tools/h700/** on your NextUI SD card.
+1. Extract `Moonlight-Next-0.3.0-h700.tar.gz` and copy the entire **Moonlight Next.pak** folder into **Tools/h700/** on your NextUI SD card.
 2. On the handheld, open **Tools → Moonlight Next → Add PC**. Choose your streaming PC on the same network or use **Enter address** to enter its IPv4 address or hostname.
 3. Enter the PIN shown on the handheld in your streaming host’s pairing page. On Vibepollo, use the **PIN** page and enable **Launch applications** for the paired client in **Client Management** if needed.
 4. Select the saved PC and choose an app to start streaming. Press **B** to go back through the menus.
@@ -21,12 +21,14 @@ Tap **M** to open or close the menu over live video. Press **A** to select and *
 | --- | --- |
 | **M + Start** | Sends the controller’s Guide (Xbox) button to the PC. |
 | **M + Select** | Sends the Windows key to open Start. |
+| **M + R1** | Opens the keyboard composer. |
 | **M + L2** | Opens the Windows app switcher (Alt+Tab). Keep holding **M**, tap **L2** to cycle through windows, then release **M** to select. |
+| **M + Volume Up/Down** | Adjusts handheld brightness and shows the NextUI indicator over the stream. |
 | **M + R3** | Toggles Mouse Mode. Press the right stick for **R3**. In Mouse Mode, the right stick moves the pointer, **R1** left-clicks, and **R2** right-clicks. |
 
-The menu also has **Mouse Speed**, an on-screen **Keyboard**, and **Stream Stats**, which shows received FPS, presented FPS, and network round-trip time. Choose **End Session** or press **L1 + R1 + Select + Start** to disconnect and ask the PC to end the session. [In-stream menu details](docs/UI.md#in-stream-menu)
+The menu also has **Mouse Speed**, a **Keyboard** that drafts text and shortcuts together, and **Stream Stats**, which shows received FPS, presented FPS, and network round-trip time. Choose **End Session** or press **L1 + R1 + Select + Start** to disconnect and ask the PC to end the session. [In-stream menu details](docs/UI.md#in-stream-menu)
 
-On the RG34XX-SP, closing the lid during a stream disconnects the handheld before NextUI suspends it. Moonlight reconnects to the PC’s app list on wake. [Lid behavior](docs/UI.md#lid-close-during-streaming)
+On the RG34XX-SP, close the lid or briefly press **Power** to suspend during a stream. **Session on sleep** controls what happens on wake. **Resume** reopens the same session if it’s still active. **End** closes the session before sleep and goes straight back to Apps on wake. [Sleep behavior](docs/UI.md#lid-close-during-streaming)
 
 ## Streaming settings
 
