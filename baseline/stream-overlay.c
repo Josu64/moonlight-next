@@ -472,8 +472,17 @@ static int draft_item_end(int start)
     const struct keyboard_draft *draft = &overlay.keyboard;
     int end = start + 1;
     if (draft->entries[start].text) {
-        while (end < draft->count && draft->entries[end].text)
+        /* Windows hosts can press all Unicode keys in a packet before releasing any.
+         * Split before a repeat so each occurrence can get its own key press. */
+        bool seen[UCHAR_MAX + 1] = { false };
+        seen[(unsigned char)draft->entries[start].text] = true;
+        while (end < draft->count) {
+            unsigned char character = draft->entries[end].text;
+            if (!character || seen[character])
+                break;
+            seen[character] = true;
             ++end;
+        }
     } else {
         while (end < draft->count && draft->entries[end].continuation)
             ++end;
