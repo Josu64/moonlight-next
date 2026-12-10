@@ -93,6 +93,7 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Promote the validated Moonlight Test batch as Moonlight Next **0.3.0**. [Hardware results](HARDWARE.md#nextui-paths)
 - [ ] Smoke-test the regular **0.3.0** Pak from Tools through a live stream, including **M + L1**, and return to NextUI. [Testing workflow](BUILD.md#handheld-testing-workflow)
 - [x] Verify the **0.3.2** keyboard panel and repeated text in Moonlight Test, and exercise **Finish shortcut** and **Y** through the controller fixtures. [Hardware results](HARDWARE.md#live-stream-overlay)
+- [x] Publish **0.3.2** with the Pak Store ZIP and corresponding source, and verify the regular Pak update. [Release](https://github.com/Josu64/moonlight-next/releases/tag/v0.3.2) · [Hardware results](HARDWARE.md#nextui-paths)
 - [x] Verify that a live Wi-Fi dropout reaches the retry screen and that Apps opens automatically when the paired endpoint responds again. The endpoint recovered after restarting Vibepollo. [Live Wi-Fi recovery results](BENCHMARKS.md#wi-fi-dropout-and-app-list-recovery)
 - [ ] Verify app-list recovery after a full Wi-Fi dropout without restarting the host. The December 5 pass reproduced a stall on Vibepollo's paired HTTPS endpoint. [Live Wi-Fi recovery results](BENCHMARKS.md#wi-fi-dropout-and-app-list-recovery)
 - [x] Run the input-before-render comparison in reverse order. Dispatch p95 improved by 31.23 ms with similar pacing during the taps. [Benchmark results](BENCHMARKS.md#input-before-render-comparison)
