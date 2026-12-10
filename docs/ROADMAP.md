@@ -89,6 +89,7 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Verify the PC's **End** override closes the same app and returns to the app list after wake. [Hardware results](HARDWARE.md#power-button-suspend-and-wake)
 - [x] Verify **End** returns directly to the existing Apps list on wake without a connection screen. [Hardware results](HARDWARE.md#power-button-suspend-and-wake)
 - [x] Verify the keyboard draft sends text and shortcut groups in order and cancels without sending on both H700 controller readers. [Hardware results](HARDWARE.md#live-stream-overlay)
+- [ ] Live-check the updated **M + L1** keyboard chord in **Moonlight Test** before the final **0.3.0** smoke test. [Testing workflow](BUILD.md#handheld-testing-workflow)
 - [x] Promote the validated Moonlight Test batch as Moonlight Next **0.3.0**. [Hardware results](HARDWARE.md#nextui-paths)
 - [ ] Smoke-test the regular **0.3.0** Pak from Tools through a live stream and return to NextUI. [Testing workflow](BUILD.md#handheld-testing-workflow)
 - [x] Verify that a live Wi-Fi dropout reaches the retry screen and that Apps opens automatically when the paired endpoint responds again. The endpoint recovered after restarting Vibepollo. [Live Wi-Fi recovery results](BENCHMARKS.md#wi-fi-dropout-and-app-list-recovery)

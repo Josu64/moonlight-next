@@ -59,7 +59,7 @@ index 57397d9..05a0914 100644
    } else if (pad->built_in && pad->menu_held && pressed &&
 -             (button == SDL_CONTROLLER_BUTTON_START || button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)) {
 +             (button == SDL_CONTROLLER_BUTTON_START || button == SDL_CONTROLLER_BUTTON_RIGHTSTICK ||
-+              button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER ||
++              button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER ||
 +              (button == SDL_CONTROLLER_BUTTON_BACK && !visible))) {
      pad->menu_used = true;
      pad->suppressed_buttons |= mask;
@@ -69,7 +69,7 @@ index 57397d9..05a0914 100644
 -    else
 +    else if (button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)
        stream_overlay_toggle_mouse();
-+    else if (button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
++    else if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
 +      stream_overlay_open_keyboard(false);
 +    else {
 +      send_keyboard_key(SDL_SCANCODE_LGUI, KEY_ACTION_DOWN, MODIFIER_META);

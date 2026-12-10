@@ -243,7 +243,7 @@ The tester observed that when a stream starts from the console, the open NextUI 
 
 Use `rtk proxy make frontend-test-check` for an unattended check of the test profile and `rtk proxy make frontend-test-logs` to read the latest test launch log over ADB.
 
-For the keyboard check, start Desktop from **Moonlight Test** with a blank text editor focused on the PC. Open **M → Keyboard** and build one draft with text and **Ctrl + A**. Check the theme color fills both titles and the **Add shortcut** button while composing the shortcut. Verify the editor stays unchanged while composing, then press **Start**. Confirm that Moonlight returns to the stream and the text appears selected on the PC. Open the composer with **M + R1**, add a character, then press **B**. Confirm that Moonlight returns to the stream and the editor is unchanged. Repeat with the other controller reader after a fresh ready signal.
+For the keyboard check, start Desktop from **Moonlight Test** with a blank text editor focused on the PC. Open **M → Keyboard** and build one draft with text and **Ctrl + A**. Check the theme color fills both titles and the **Add shortcut** button while composing the shortcut. Verify the editor stays unchanged while composing, then press **Start**. Confirm that Moonlight returns to the stream and the text appears selected on the PC. Open the composer with **M + L1**, add a character, then press **B**. Confirm that Moonlight returns to the stream and the editor is unchanged. Repeat with the other controller reader after a fresh ready signal.
 
 ### Verify streaming settings
 

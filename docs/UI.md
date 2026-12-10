@@ -48,7 +48,7 @@ Tap **M** to open the menu over live video and audio. The menu shows the streame
 
 - **M + Start** sends the controller's Guide button to the PC. Hold **M** first.
 - **M + Volume Up/Down** adjusts the handheld brightness. Releasing **M** after that chord leaves the stream menu in its current state.
-- **M + R1** opens the keyboard directly. Press **B** to cancel and return to the stream.
+- **M + L1** opens the keyboard directly. Press **B** to cancel and return to the stream.
 - **Volume Up/Down** and **M + Volume Up/Down** show the corresponding NextUI indicator over the video. It stays visible while a volume button is held and clears shortly after release. With **Stream Stats** at the top, the indicator appears below the stats strip.
 - **M + L2** opens the Windows app switcher. Hold **M** and tap **L2** once per window you want to move through. Release **M** to select the highlighted window.
 - **M + Select** taps the Windows key. Hold **M** first with the stream menu closed.

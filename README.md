@@ -21,7 +21,7 @@ Tap **M** to open or close the menu over live video. Press **A** to select and *
 | --- | --- |
 | **M + Start** | Sends the controller’s Guide (Xbox) button to the PC. |
 | **M + Select** | Sends the Windows key to open Start. |
-| **M + R1** | Opens the keyboard composer. |
+| **M + L1** | Opens the keyboard composer. |
 | **M + L2** | Opens the Windows app switcher (Alt+Tab). Keep holding **M**, tap **L2** to cycle through windows, then release **M** to select. |
 | **M + Volume Up/Down** | Adjusts handheld brightness and shows the NextUI indicator over the stream. |
 | **M + R3** | Toggles Mouse Mode. Press the right stick for **R3**. In Mouse Mode, the right stick moves the pointer, **R1** left-clicks, and **R2** right-clicks. |
