@@ -106,6 +106,8 @@ On December 8, 2026, a USB-staged test on the RG34XX-SP with NextUI `39a06de` ex
 
 A separate USB-staged 0.2.2 check on the same firmware used simulated D-pad input and pixel readback with the production menu code. At 720 × 480 the menu kept the original 60-pixel row spacing and scrolled to **End Session** while the footer stayed fixed. The fixture also exercised wraparound, returning from **Keyboard**, and adjusting **Stream Stats** at 720 × 480, 640 × 480, and 640 × 360. Renders are under ignored `build/stream-menu/`.
 
+On December 10, 2026, an ADB probe on the RG34XX-SP confirmed the built-in evdev pad advertised M and both volume keys, and the installed SDL reported the fixed H700 controller GUID. A USB-staged fixture for the Moonlight Test 0.2.2 candidate, built with Moonlight Embedded `33142e5`, injected raw SDL joystick and evdev button events. Both paths suppressed the menu after either brightness chord, preserved the plain M tap, and sent no host input for the local volume keys. The fixture also passed the existing Guide, Windows shortcut, and Alt cleanup checks. A physical brightness check remains pending. [Pinned H700 SDL mapping](https://github.com/LoveRetro/h700-toolchain/blob/04faa348c112617fc6b99be62308099ee6d43581/support/sdl2-h700.patch#L74-L92)
+
 ## NextUI paths
 
 - ADB sees `/mnt/SDCARD` as a symlink to `/mnt/sdcard`, mounted from this unit's firmware data partition. The streaming Pak installs at `/mnt/SDCARD/Tools/h700/Moonlight Next.pak`. `Moonlight.pak` is the Phase 1 smoke test.

@@ -6,6 +6,13 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Local controls follow the SDL controller button range. */
+enum {
+  CONTROLLER_VOLUME_DOWN = SDL_CONTROLLER_BUTTON_MAX,
+  CONTROLLER_VOLUME_UP,
+  CONTROLLER_INPUT_BUTTON_COUNT,
+};
+
 struct controller_input {
   bool axis;
   unsigned control;

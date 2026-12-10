@@ -1,0 +1,105 @@
+diff --git a/src/input/sdl.c b/src/input/sdl.c
+index 3aac70b..4d1364e 100644
+--- a/src/input/sdl.c
++++ b/src/input/sdl.c
+@@ -47,9 +47,9 @@ typedef struct _GAMEPAD_STATE {
+   short leftStickX, leftStickY;
+   short rightStickX, rightStickY;
+   int buttons;
+-  unsigned held_buttons, suppressed_buttons, suppressed_axes;
++  unsigned held_buttons, suppressed_buttons, suppressed_axes, volume_buttons;
+   Sint16 physical_axes[SDL_CONTROLLER_AXIS_MAX];
+-  bool built_in, menu_held, menu_used, left_click, right_click;
++  bool built_in, h700_fixed_layout, menu_held, menu_used, left_click, right_click;
+   bool menu_l2_pending, shortcut_alt_held;
+   SDL_JoystickID sdl_id;
+   SDL_GameController* controller;
+@@ -64,6 +64,9 @@ typedef struct _GAMEPAD_STATE {
+ // Limited by number of bits in activeGamepadMask
+ #define MAX_GAMEPADS 16
+
++// Raw joystick indices in NextUI's fixed H700 SDL layout.
++enum { H700_JOY_VOLUME_DOWN = 13, H700_JOY_VOLUME_UP };
++
+ static GAMEPAD_STATE gamepads[MAX_GAMEPADS];
+ static SDL_mutex *reader_lock;
+ static PGAMEPAD_STATE reader_pad;
+@@ -412,6 +415,8 @@ static void add_gamepad(int joystick_index) {
+   state->controller = controller;
+   const char *name = SDL_JoystickName(joystick);
+   state->built_in = name && strcmp(name, "ANBERNIC-keys") == 0;
++  SDL_JoystickGUID guid = SDL_JoystickGetGUID(joystick);
++  state->h700_fixed_layout = state->built_in && guid.data[14] == 'n' && guid.data[15] == 1;
+
+ #if !SDL_VERSION_ATLEAST(2, 0, 9)
+   state->haptic = SDL_HapticOpenFromJoystick(joystick);
+@@ -582,7 +587,7 @@ static bool overlay_button(PGAMEPAD_STATE pad, SDL_GameControllerButton button,
+   if (pad->built_in && button == SDL_CONTROLLER_BUTTON_GUIDE) {
+     if (pressed) {
+       pad->menu_held = true;
+-      pad->menu_used = false;
++      pad->menu_used = pad->volume_buttons != 0;
+     } else {
+       release_shortcut_alt(pad);
+       if (pad->menu_l2_pending) {
+@@ -745,6 +750,17 @@ static void controller_axis(PGAMEPAD_STATE pad, unsigned axis, Sint16 value) {
+
+ static bool controller_button(PGAMEPAD_STATE pad, unsigned button, bool pressed,
+                               const struct controller_input *direct, uint32_t sdl_ticks) {
++  if (button == CONTROLLER_VOLUME_DOWN || button == CONTROLLER_VOLUME_UP) {
++    // NextUI keymon applies the setting. Moonlight only consumes the M chord.
++    unsigned mask = 1u << (button - CONTROLLER_VOLUME_DOWN);
++    if (pressed) {
++      pad->volume_buttons |= mask;
++      pad->menu_used |= pad->menu_held;
++    } else {
++      pad->volume_buttons &= ~mask;
++    }
++    return false;
++  }
+   if (button >= SDL_arraysize(SDL_TO_LI_BUTTON_MAP))
+     return false;
+   if (stream_overlay_enabled()) {
+@@ -850,6 +866,8 @@ static int SDLCALL keep_other_controller_events(void *context, SDL_Event *event)
+     return event->caxis.which != id;
+   if (event->type == SDL_CONTROLLERBUTTONDOWN || event->type == SDL_CONTROLLERBUTTONUP)
+     return event->cbutton.which != id;
++  if (event->type == SDL_JOYBUTTONDOWN || event->type == SDL_JOYBUTTONUP)
++    return event->jbutton.which != id;
+   return 1;
+ }
+
+@@ -868,6 +886,14 @@ bool sdlinput_service_reader(void) {
+   SDL_PumpEvents();
+   SDL_FilterEvents(keep_other_controller_events, &pad->sdl_id);
+   pad->menu_held = pad->menu_used = false;
++  pad->volume_buttons = 0;
++  if (pad->h700_fixed_layout) {
++    SDL_Joystick *joystick = SDL_GameControllerGetJoystick(pad->controller);
++    if (SDL_JoystickGetButton(joystick, H700_JOY_VOLUME_DOWN))
++      pad->volume_buttons |= 1u;
++    if (SDL_JoystickGetButton(joystick, H700_JOY_VOLUME_UP))
++      pad->volume_buttons |= 2u;
++  }
+   pad->held_buttons = pad->suppressed_buttons = pad->suppressed_axes = 0;
+   for (int button = 0; button < SDL_CONTROLLER_BUTTON_MAX; ++button) {
+     if (SDL_GameControllerGetButton(pad->controller, button))
+@@ -982,6 +1008,18 @@ static int handle_sdl_input(SDL_Window* window, SDL_Event* event) {
+     LiSendTouchEvent(touchEventType, event->tfinger.fingerId, event->tfinger.x, event->tfinger.y,
+                      event->tfinger.pressure, 0.0f, 0.0f, LI_ROT_UNKNOWN);
+     break;
++  case SDL_JOYBUTTONDOWN:
++  case SDL_JOYBUTTONUP:
++    if (event->jbutton.button == H700_JOY_VOLUME_DOWN ||
++        event->jbutton.button == H700_JOY_VOLUME_UP) {
++      gamepad = get_gamepad(event->jbutton.which, false);
++      if (gamepad && gamepad->h700_fixed_layout && gamepad != reader_pad) {
++        unsigned volume = event->jbutton.button == H700_JOY_VOLUME_DOWN ?
++                          CONTROLLER_VOLUME_DOWN : CONTROLLER_VOLUME_UP;
++        controller_button(gamepad, volume, event->type == SDL_JOYBUTTONDOWN, NULL, 0);
++      }
++    }
++    break;
+   case SDL_CONTROLLERAXISMOTION:
+     gamepad = get_gamepad(event->caxis.which, false);
+     if (gamepad && gamepad != reader_pad)

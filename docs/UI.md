@@ -45,6 +45,7 @@ In two follow-up Desktop streams on the same build, the tester set the PC to 4 M
 Tap **M** to open the menu over live video and audio. The menu shows the streamed app title, the handheld battery percentage, and the clock in the NextUI time format. Use **Up** and **Down** to move through the list. The rows scroll as needed while the title and button prompts stay in place. Press **A** to select or **B** to go back. **Continue** returns to the stream. Selecting **End Session** starts closing the session on the PC immediately.
 
 - **M + Start** sends the controller's Guide button to the PC. Hold **M** first.
+- **M + Volume Up/Down** adjusts the handheld brightness. Releasing **M** after that chord leaves the stream menu in its current state.
 - **M + L2** opens the Windows app switcher. Hold **M** and tap **L2** once per window you want to move through. Release **M** to select the highlighted window.
 - **M + Select** taps the Windows key. Hold **M** first with the stream menu closed.
 - **Mouse Mode** shows its current state on the right. Use **Left** or **Right** to change it while the menu is open. Press **A**, **B**, or **M** to return to the stream with that selection. **M + R3** toggles it from the stream. The right stick moves the PC pointer. **R1** clicks left and **R2** clicks right.

@@ -78,4 +78,6 @@ After local input handling, the shared gameplay path applies the global layout t
 
 The reader resynchronizes held controls after an evdev event-queue overrun (`SYN_DROPPED`). Stream teardown wakes and joins the worker and releases held controller and mouse state. If the device stops responding during a session, the main thread discards queued SDL copies for that pad and resumes SDL input while suppressing controls already held at the handoff.
 
+NextUI's `keymon` adjusts brightness for **M + Volume Up/Down**. Moonlight uses the built-in pad's raw SDL joystick volume buttons or their evdev key codes to mark **M** as used. Both input paths share the same chord state and keep the volume buttons local. [Brightness chord handling](../baseline/brightness-chord.patch)
+
 The reader supplies the evdev monotonic timestamp to the latency trace for each measured press. The interval from `kernel_us` to `input_us` ends when Moonlight accepts the submission into its input queue. The matching video marker provides a separate measurement through SDL present return. [Trace source](../baseline/latency-trace.c) · [50-tap benchmark](BENCHMARKS.md#dedicated-controller-reader-comparison)

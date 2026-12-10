@@ -40,6 +40,8 @@ static const struct binding buttons[] = {
   {BTN_MODE, SDL_CONTROLLER_BUTTON_RIGHTSTICK, false},
   {BTN_SELECT, SDL_CONTROLLER_AXIS_TRIGGERLEFT, true},
   {BTN_START, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, true},
+  {KEY_VOLUMEDOWN, CONTROLLER_VOLUME_DOWN, false},
+  {KEY_VOLUMEUP, CONTROLLER_VOLUME_UP, false},
 };
 
 static const struct binding sticks[] = {
@@ -56,7 +58,7 @@ static struct {
   controller_input_handler handler;
   void *context;
   int16_t axes[SDL_CONTROLLER_AXIS_MAX];
-  int16_t buttons[SDL_CONTROLLER_BUTTON_MAX];
+  int16_t buttons[CONTROLLER_INPUT_BUTTON_COUNT];
 } reader = {.fd = -1, .stop_pipe = {-1, -1}};
 
 static bool matches_device(const struct libevdev *device) {
@@ -66,7 +68,8 @@ static bool matches_device(const struct libevdev *device) {
       libevdev_get_id_product(device) != 1 || libevdev_get_id_version(device) != 0x100)
     return false;
   for (size_t i = 0; i < SDL_arraysize(buttons); ++i) {
-    if (!libevdev_has_event_code(device, EV_KEY, buttons[i].code))
+    if (buttons[i].control < SDL_CONTROLLER_BUTTON_MAX &&
+        !libevdev_has_event_code(device, EV_KEY, buttons[i].code))
       return false;
   }
   for (size_t i = 0; i < SDL_arraysize(sticks); ++i) {
