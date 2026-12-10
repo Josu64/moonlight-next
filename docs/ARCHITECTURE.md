@@ -46,6 +46,8 @@ For each setting, `resolve_stream_settings` uses the first applicable value in t
 
 The in-stream **Stream Stats** strip samples the existing received and presented video counters and network RTT once per second when enabled. **Unstable** follows Moonlight Common C's frame-loss warning and also appears after three consecutive samples with at least 20 ms of RTT variation. It clears three seconds after the last qualifying sample. The strip hides while the stream menu is open. Textures are cached and drawn on the renderer thread outside the controller input lock. [Engine integration](../baseline/stream-stats.patch) · [Stream overlay](../baseline/stream-overlay.c)
 
+The in-stream keyboard keeps a draft in overlay state. **Send** queues text spans as UTF-8 and shortcuts as virtual-key events through Moonlight Common C. Each shortcut presses its modifiers once and releases them after the last key. Editing and canceling a draft send no keyboard input. Both H700 readers use the same overlay navigation and local face-button mapping. [Stream overlay](../baseline/stream-overlay.c) · [Input routing](../baseline/stream-overlay.patch)
+
 ### Userdata and migration
 
 The launcher sets `MOONLIGHT_HOSTS` to `$USERDATA_PATH/Moonlight/hosts.tsv`. The client identity and certificates live in `$USERDATA_PATH/Moonlight/keys`, which is managed separately. Hosts are matched by case-insensitive address and port. The save path locks `hosts.tsv.lock`, reloads the file, and applies the update before writing and renaming a temporary file. [Launcher](../phase5/launch.sh) · [Host persistence](../src/frontend-hosts.c)

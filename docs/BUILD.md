@@ -243,6 +243,8 @@ The tester observed that when a stream starts from the console, the open NextUI 
 
 Use `rtk proxy make frontend-test-check` for an unattended check of the test profile and `rtk proxy make frontend-test-logs` to read the latest test launch log over ADB.
 
+For the keyboard check, start Desktop from **Moonlight Test** with a blank text editor focused on the PC. Open **M → Keyboard** and build one draft with text and **Ctrl + A**. Verify the editor stays unchanged while composing, then press **Start**. Confirm the text appears and is selected. Open the composer again, add a character, and press **B** to verify cancellation. Repeat with the other controller reader after a fresh ready signal.
+
 ### Verify streaming settings
 
 Use `rtk proxy make frontend-preview` to check the menus with in-memory settings. On the regular handheld Pak, `rtk proxy make frontend-check` prints the first saved PC's effective settings and lists its apps. For a clean or migration test, use the staged Pak's `launch.sh --check` with `USERDATA_PATH` pointing to an empty directory or a directory with an older `Moonlight/hosts.tsv` fixture. To check a specific PC in a multi-PC fixture, place it first. Use a separately paired test client for live checks. A newly paired Vibepollo client may need **Launch applications** in **Client Management**.

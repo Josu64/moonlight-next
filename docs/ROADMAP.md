@@ -88,6 +88,8 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Verify global **Resume** automatically reopens Steam Big Picture after **Power** suspend and wake. [Hardware results](HARDWARE.md#power-button-suspend-and-wake)
 - [x] Verify the PC's **End** override closes the same app and returns to the app list after wake. [Hardware results](HARDWARE.md#power-button-suspend-and-wake)
 - [x] Verify **End** returns directly to the existing Apps list on wake without a connection screen. [Hardware results](HARDWARE.md#power-button-suspend-and-wake)
+- [ ] Verify the keyboard draft sends text and shortcut groups in order and cancels without sending on both H700 controller readers. [Keyboard controls](UI.md#in-stream-menu)
+- [ ] Promote the validated Moonlight Test batch as Moonlight Next **0.3.0** and smoke-test the regular Pak. [Testing workflow](BUILD.md#handheld-testing-workflow)
 - [x] Verify that a live Wi-Fi dropout reaches the retry screen and that Apps opens automatically when the paired endpoint responds again. The endpoint recovered after restarting Vibepollo. [Live Wi-Fi recovery results](BENCHMARKS.md#wi-fi-dropout-and-app-list-recovery)
 - [ ] Verify app-list recovery after a full Wi-Fi dropout without restarting the host. The December 5 pass reproduced a stall on Vibepollo's paired HTTPS endpoint. [Live Wi-Fi recovery results](BENCHMARKS.md#wi-fi-dropout-and-app-list-recovery)
 - [x] Run the input-before-render comparison in reverse order. Dispatch p95 improved by 31.23 ms with similar pacing during the taps. [Benchmark results](BENCHMARKS.md#input-before-render-comparison)

@@ -54,7 +54,8 @@ Tap **M** to open the menu over live video and audio. The menu shows the streame
 - **Mouse Mode** shows its current state on the right. Use **Left** or **Right** to change it while the menu is open. Press **A**, **B**, or **M** to return to the stream with that selection. **M + R3** toggles it from the stream. The right stick moves the PC pointer. **R1** clicks left and **R2** clicks right.
 - **Mouse Speed** uses **Left** and **Right** to choose **Slow** (25%), **Medium** (55%), or **Fast** (100% of the original speed). **Medium** is the default. The selected speed is shared by all PCs and saved for future streams.
 - **Stream Stats** uses **Left** and **Right** to choose **Off**, **Top**, or **Bottom** for the current stream. The strip shows received and presented video FPS, in that order, and the network round-trip estimate. **Unstable** appears when Moonlight detects a poor connection or sustained RTT variation. The strip starts off for each stream.
-- **Keyboard** sends text to the focused field on the PC. It also offers **Shift**, **Space**, **Backspace**, **Enter**, and **Esc**. Enter and Esc send the key and close the overlay.
+- **Keyboard** opens a single draft for text and shortcuts. Use the D-pad to select a key and **A** to add it. **Shift text** changes letters and symbols for typing. **X** deletes the last character or shortcut and **B** cancels the draft. Press **Start** to send the draft in order to the PC.
+- To add a shortcut, select **Ctrl**, **Alt**, **Shift**, or **Win**, then add one or more keys. Choose **Add shortcut** to finish that item and keep composing. Pressing **Start** also finishes any shortcut that has keys. For **Ctrl + Alt + H E L L O**, add the two modifiers and the five letters. Moonlight holds both modifiers for all five key taps. Function keys and keys such as **Enter** and **Esc** can also be added on their own.
 
 ## End session
 

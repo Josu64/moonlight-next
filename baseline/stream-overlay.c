@@ -15,8 +15,9 @@
 
 enum overlay_view { OVERLAY_HIDDEN, OVERLAY_MENU, OVERLAY_KEYBOARD };
 enum menu_item { MENU_CONTINUE, MENU_MOUSE, MENU_MOUSE_SPEED, MENU_STATS, MENU_KEYBOARD, MENU_END, MENU_COUNT };
-enum prompt_item { PROMPT_BACK, PROMPT_OKAY, PROMPT_CHANGE, PROMPT_COUNT };
-enum { KEY_COLS = 10, KEY_ROWS = 5 };
+enum prompt_item { PROMPT_BACK, PROMPT_OKAY, PROMPT_CHANGE, PROMPT_CANCEL,
+                   PROMPT_ADD, PROMPT_DELETE, PROMPT_SEND, PROMPT_COUNT };
+enum { KEY_COLS = 12, DRAFT_CAPACITY = 64, DRAFT_PACKET_LIMIT = 96 };
 enum hardware_indicator { INDICATOR_HIDDEN, INDICATOR_VOLUME, INDICATOR_BRIGHTNESS };
 enum { INDICATOR_WIDTH = 248, INDICATOR_HEIGHT = 60, INDICATOR_TRACK = 160,
        INDICATOR_LINGER_MS = 500, INDICATOR_POLL_MS = 40 };
@@ -48,12 +49,64 @@ static const struct {
     [MOUSE_SPEED_FAST] = { "Fast", 100 },
 };
 
-static const char *const keys[KEY_ROWS][KEY_COLS] = {
-    { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0" },
-    { "q", "w", "e", "r", "t", "y", "u", "i", "o", "p" },
-    { "a", "s", "d", "f", "g", "h", "j", "k", "l", "'" },
-    { "z", "x", "c", "v", "b", "n", "m", ",", ".", "/" },
-    { "Shift", "Space", "Backspace", "Enter", "Esc" },
+struct keyboard_key {
+    const char *label;
+    short vk;
+    char shifted;
+};
+
+static const struct {
+    const char *label;
+    short vk;
+    char mask;
+} shortcut_modifiers[] = {
+    { "Ctrl",  0xa2, MODIFIER_CTRL },
+    { "Alt",   0xa4, MODIFIER_ALT },
+    { "Shift", 0xa0, MODIFIER_SHIFT },
+    { "Win",   0x5b, MODIFIER_META },
+};
+
+enum { MODIFIER_KEYS = SDL_arraysize(shortcut_modifiers) };
+
+static const struct {
+    int columns;
+    struct keyboard_key keys[KEY_COLS];
+} keyboard_rows[] = {
+    { MODIFIER_KEYS + 1, { { .label = "Ctrl" }, { .label = "Alt" }, { .label = "Shift" },
+                          { .label = "Win" }, { .label = "Add shortcut" } } },
+    { 12, { { "F1", 0x70, 0 }, { "F2", 0x71, 0 }, { "F3", 0x72, 0 }, { "F4", 0x73, 0 },
+            { "F5", 0x74, 0 }, { "F6", 0x75, 0 }, { "F7", 0x76, 0 }, { "F8", 0x77, 0 },
+            { "F9", 0x78, 0 }, { "F10", 0x79, 0 }, { "F11", 0x7a, 0 }, { "F12", 0x7b, 0 } } },
+    { 12, { { "1", '1', '!' }, { "2", '2', '@' }, { "3", '3', '#' }, { "4", '4', '$' },
+            { "5", '5', '%' }, { "6", '6', '^' }, { "7", '7', '&' }, { "8", '8', '*' },
+            { "9", '9', '(' }, { "0", '0', ')' }, { "-", 0xbd, '_' }, { "=", 0xbb, '+' } } },
+    { 12, { { "q", 'Q', 'Q' }, { "w", 'W', 'W' }, { "e", 'E', 'E' }, { "r", 'R', 'R' },
+            { "t", 'T', 'T' }, { "y", 'Y', 'Y' }, { "u", 'U', 'U' }, { "i", 'I', 'I' },
+            { "o", 'O', 'O' }, { "p", 'P', 'P' }, { "[", 0xdb, '{' }, { "]", 0xdd, '}' } } },
+    { 12, { { "a", 'A', 'A' }, { "s", 'S', 'S' }, { "d", 'D', 'D' }, { "f", 'F', 'F' },
+            { "g", 'G', 'G' }, { "h", 'H', 'H' }, { "j", 'J', 'J' }, { "k", 'K', 'K' },
+            { "l", 'L', 'L' }, { ";", 0xba, ':' }, { "'", 0xde, '"' }, { "\\", 0xdc, '|' } } },
+    { 11, { { "z", 'Z', 'Z' }, { "x", 'X', 'X' }, { "c", 'C', 'C' }, { "v", 'V', 'V' },
+            { "b", 'B', 'B' }, { "n", 'N', 'N' }, { "m", 'M', 'M' }, { ",", 0xbc, '<' },
+            { ".", 0xbe, '>' }, { "/", 0xbf, '?' }, { "`", 0xc0, '~' } } },
+    { 7, { { .label = "Shift text" }, { "Space", 0x20, ' ' }, { "Backspace", 0x08, 0 }, { "Tab", 0x09, 0 },
+           { "Enter", 0x0d, 0 }, { "Esc", 0x1b, 0 }, { "Delete", 0x2e, 0 } } },
+};
+
+enum { KEY_ROWS = SDL_arraysize(keyboard_rows), TEXT_ROW = 3 };
+
+struct draft_entry {
+    const struct keyboard_key *key;
+    char text, modifiers;
+    bool continuation;
+};
+
+struct keyboard_draft {
+    struct draft_entry entries[DRAFT_CAPACITY];
+    int count, pending;
+    char modifiers;
+    bool shift_text;
+    const char *notice;
 };
 
 struct label {
@@ -76,6 +129,8 @@ static struct {
     bool indicator_held;
     struct label title, clock, battery, mouse_value, mouse_speed_value, items[KEY_ROWS * KEY_COLS];
     struct label stats_position_value, stats_value, stats_warning;
+    struct label draft_preview;
+    struct keyboard_draft keyboard;
     struct { struct label key, caption; } prompts[PROMPT_COUNT];
     Uint64 next_clock_ms, next_battery_ms;
     char clock_text[24];
@@ -84,8 +139,8 @@ static struct {
     enum overlay_view view;
     enum mouse_speed mouse_speed;
     enum stream_stats_position stats_position;
-    int selection, first_visible_row, column, row, battery_percent, title_max_width;
-    bool mouse, mouse_speed_dirty, stats_unstable, shift, dirty, ttf_started, clock_24h;
+    int selection, first_visible_row, column, row, battery_percent, title_max_width, draft_width;
+    bool mouse, mouse_speed_dirty, stats_unstable, draft_dirty, dirty, ttf_started, clock_24h;
 } overlay;
 
 static SDL_Color rgb(unsigned value)
@@ -244,6 +299,7 @@ void stream_overlay_destroy(void)
     SDL_DestroyTexture(overlay.stats_position_value.texture);
     SDL_DestroyTexture(overlay.stats_value.texture);
     SDL_DestroyTexture(overlay.stats_warning.texture);
+    SDL_DestroyTexture(overlay.draft_preview.texture);
     for (int i = 0; i < PROMPT_COUNT; ++i) {
         SDL_DestroyTexture(overlay.prompts[i].key.texture);
         SDL_DestroyTexture(overlay.prompts[i].caption.texture);
@@ -392,24 +448,182 @@ void stream_overlay_toggle_mouse(void)
     printf("Stream mouse mode: %s\n", overlay.mouse ? "on" : "off");
 }
 
-static void send_key(short vk)
+static bool composing_shortcut(void)
 {
-    LiSendKeyboardEvent(0x8000 | vk, KEY_ACTION_DOWN, 0);
-    LiSendKeyboardEvent(0x8000 | vk, KEY_ACTION_UP, 0);
+    return overlay.keyboard.modifiers || overlay.keyboard.pending;
 }
 
-static int keyboard_columns(void)
+static int draft_item_end(int start)
 {
-    return overlay.row == KEY_ROWS - 1 ? 5 : KEY_COLS;
+    const struct keyboard_draft *draft = &overlay.keyboard;
+    int end = start + 1;
+    if (draft->entries[start].text) {
+        while (end < draft->count && draft->entries[end].text)
+            ++end;
+    } else {
+        while (end < draft->count && draft->entries[end].continuation)
+            ++end;
+    }
+    return end;
 }
 
-static char keyboard_character(char key)
+static void add_shortcut(void)
 {
-    return overlay.shift && key >= 'a' && key <= 'z' ? key - 'a' + 'A' : key;
+    struct keyboard_draft *draft = &overlay.keyboard;
+    if (!draft->pending) {
+        draft->notice = "Choose a key for the shortcut.";
+        return;
+    }
+    draft->entries[draft->count].modifiers = draft->modifiers;
+    draft->count += draft->pending;
+    draft->pending = 0;
+    draft->modifiers = 0;
+}
+
+static char literal_character(const struct keyboard_key *key)
+{
+    if (key->vk == ' ')
+        return ' ';
+    return overlay.keyboard.shift_text ? key->shifted : key->label[0];
+}
+
+static void add_keyboard_key(void)
+{
+    struct keyboard_draft *draft = &overlay.keyboard;
+    const struct keyboard_key *key = &keyboard_rows[overlay.row].keys[overlay.column];
+    if (overlay.row == 0) {
+        if (overlay.column < MODIFIER_KEYS)
+            draft->modifiers ^= shortcut_modifiers[overlay.column].mask;
+        else
+            add_shortcut();
+        return;
+    }
+    if (!key->vk) {
+        draft->shift_text = !draft->shift_text;
+        return;
+    }
+
+    const int index = draft->count + draft->pending;
+    if (index == DRAFT_CAPACITY) {
+        draft->notice = "Draft is full.";
+        return;
+    }
+    if (composing_shortcut()) {
+        draft->entries[index] = (struct draft_entry){ .key = key, .continuation = draft->pending > 0 };
+        ++draft->pending;
+    } else {
+        draft->entries[index] = (struct draft_entry){ .key = key,
+            .text = key->shifted ? literal_character(key) : '\0' };
+        ++draft->count;
+    }
+}
+
+static void delete_keyboard_entry(void)
+{
+    struct keyboard_draft *draft = &overlay.keyboard;
+    if (draft->pending) {
+        --draft->pending;
+    } else if (draft->modifiers) {
+        draft->modifiers = 0;
+    } else if (draft->count) {
+        do {
+            --draft->count;
+        } while (draft->entries[draft->count].continuation);
+    }
+}
+
+static bool send_shortcut(const struct draft_entry *entries, int count)
+{
+    char held = 0;
+    bool sent = true;
+    for (int i = 0; i < MODIFIER_KEYS; ++i) {
+        char mask = shortcut_modifiers[i].mask;
+        if (entries[0].modifiers & mask) {
+            if (LiSendKeyboardEvent(0x8000 | shortcut_modifiers[i].vk, KEY_ACTION_DOWN, held | mask) != 0) {
+                sent = false;
+                break;
+            }
+            held |= mask;
+        }
+    }
+    for (int i = 0; i < count && sent; ++i) {
+        short vk = 0x8000 | entries[i].key->vk;
+        sent = LiSendKeyboardEvent(vk, KEY_ACTION_DOWN, held) == 0 &&
+               LiSendKeyboardEvent(vk, KEY_ACTION_UP, held) == 0;
+    }
+    for (int i = MODIFIER_KEYS - 1; i >= 0; --i) {
+        char mask = shortcut_modifiers[i].mask;
+        if (held & mask) {
+            held &= ~mask;
+            if (LiSendKeyboardEvent(0x8000 | shortcut_modifiers[i].vk, KEY_ACTION_UP, held) != 0)
+                sent = false;
+        }
+    }
+    return sent;
+}
+
+static bool draft_fits_input_queue(void)
+{
+    const struct keyboard_draft *draft = &overlay.keyboard;
+    int packets = 0;
+    for (int start = 0; start < draft->count;) {
+        int end = draft_item_end(start);
+        if (draft->entries[start].text) {
+            ++packets;
+        } else {
+            packets += 2 * (end - start);
+            for (int i = 0; i < MODIFIER_KEYS; ++i) {
+                if (draft->entries[start].modifiers & shortcut_modifiers[i].mask)
+                    packets += 2;
+            }
+        }
+        start = end;
+    }
+    // Leave room for input already queued by the client.
+    return packets <= DRAFT_PACKET_LIMIT;
+}
+
+static void send_keyboard_draft(void)
+{
+    struct keyboard_draft *draft = &overlay.keyboard;
+    if (composing_shortcut()) {
+        if (!draft->pending) {
+            draft->notice = "Choose a key for the shortcut.";
+            return;
+        }
+        add_shortcut();
+    }
+    if (!draft->count)
+        return;
+    if (!draft_fits_input_queue()) {
+        draft->notice = "Draft is too long to send at once.";
+        return;
+    }
+
+    bool sent = true;
+    for (int start = 0; start < draft->count && sent;) {
+        int end = draft_item_end(start);
+        if (draft->entries[start].text) {
+            char text[DRAFT_CAPACITY];
+            for (int i = start; i < end; ++i)
+                text[i - start] = draft->entries[i].text;
+            sent = LiSendUtf8TextEvent(text, end - start) == 0;
+        } else {
+            sent = send_shortcut(draft->entries + start, end - start);
+        }
+        start = end;
+    }
+    draft->count = 0;
+    if (sent)
+        overlay.view = OVERLAY_HIDDEN;
+    else
+        draft->notice = "Couldn't send the whole draft.";
 }
 
 static void navigate_keyboard(SDL_GameControllerButton button)
 {
+    int row = overlay.row;
+    int columns = keyboard_rows[row].columns;
     switch (button) {
     case SDL_CONTROLLER_BUTTON_DPAD_UP:
         overlay.row = (overlay.row + KEY_ROWS - 1) % KEY_ROWS;
@@ -418,32 +632,36 @@ static void navigate_keyboard(SDL_GameControllerButton button)
         overlay.row = (overlay.row + 1) % KEY_ROWS;
         break;
     case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
-        overlay.column = (overlay.column + keyboard_columns() - 1) % keyboard_columns();
+        overlay.column = (overlay.column + columns - 1) % columns;
         break;
     case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
-        overlay.column = (overlay.column + 1) % keyboard_columns();
+        overlay.column = (overlay.column + 1) % columns;
         break;
     case SDL_CONTROLLER_BUTTON_B:
         overlay.view = OVERLAY_MENU;
         break;
     case SDL_CONTROLLER_BUTTON_A:
-        if (overlay.row != KEY_ROWS - 1) {
-            char ch = keyboard_character(keys[overlay.row][overlay.column][0]);
-            LiSendUtf8TextEvent(&ch, 1);
-        } else {
-            switch (overlay.column) {
-            case 0: overlay.shift = !overlay.shift; break;
-            case 1: LiSendUtf8TextEvent(" ", 1); break;
-            case 2: send_key(0x08); break;
-            case 3: send_key(0x0d); overlay.view = OVERLAY_HIDDEN; break;
-            case 4: send_key(0x1b); overlay.view = OVERLAY_HIDDEN; break;
-            }
-        }
+        overlay.keyboard.notice = NULL;
+        add_keyboard_key();
+        overlay.draft_dirty = true;
+        break;
+    case SDL_CONTROLLER_BUTTON_X:
+        overlay.keyboard.notice = NULL;
+        delete_keyboard_entry();
+        overlay.draft_dirty = true;
+        break;
+    case SDL_CONTROLLER_BUTTON_START:
+        overlay.keyboard.notice = NULL;
+        send_keyboard_draft();
+        overlay.draft_dirty = true;
         break;
     default:
         return;
     }
-    overlay.column = SDL_min(overlay.column, keyboard_columns() - 1);
+    if (overlay.row != row) {
+        int new_columns = keyboard_rows[overlay.row].columns;
+        overlay.column = SDL_min((2 * overlay.column + 1) * new_columns / (2 * columns), new_columns - 1);
+    }
     overlay.dirty = true;
 }
 
@@ -487,9 +705,10 @@ bool stream_overlay_navigate(SDL_GameControllerButton button)
             break;
         case MENU_KEYBOARD:
             overlay.view = OVERLAY_KEYBOARD;
-            overlay.row = 1;
+            overlay.row = TEXT_ROW;
             overlay.column = 0;
-            overlay.shift = false;
+            overlay.keyboard = (struct keyboard_draft){0};
+            overlay.draft_dirty = true;
             break;
         case MENU_END: return true;
         }
@@ -701,24 +920,120 @@ static void draw_menu(int width, int height, int pad, int footer_y)
     }
 }
 
-static void draw_keyboard(int width, int height, int pad)
+static const char *shortcut_key_label(const struct keyboard_key *key, char character[2])
 {
-    int row_height = height / 11;
-    int top = height - 6 * row_height - pad;
+    if (key->vk >= 'A' && key->vk <= 'Z') {
+        character[0] = (char)key->vk;
+        character[1] = '\0';
+        return character;
+    }
+    return key->label;
+}
+
+static void append_shortcut_preview(char *preview, size_t size, const struct draft_entry *entries,
+                                    int count, char modifiers)
+{
+    SDL_strlcat(preview, "[", size);
+    for (int i = 0; i < MODIFIER_KEYS; ++i) {
+        if (modifiers & shortcut_modifiers[i].mask) {
+            SDL_strlcat(preview, shortcut_modifiers[i].label, size);
+            SDL_strlcat(preview, " + ", size);
+        }
+    }
+    if (!count)
+        SDL_strlcat(preview, "...", size);
+    for (int i = 0; i < count; ++i) {
+        char character[2];
+        if (i)
+            SDL_strlcat(preview, " ", size);
+        SDL_strlcat(preview, shortcut_key_label(entries[i].key, character), size);
+    }
+    SDL_strlcat(preview, "]", size);
+}
+
+static void prepare_draft_preview(int width)
+{
+    if (!overlay.draft_dirty && overlay.draft_width == width)
+        return;
+    overlay.draft_dirty = false;
+    overlay.draft_width = width;
+    const struct keyboard_draft *draft = &overlay.keyboard;
+    char preview[DRAFT_CAPACITY * 40 + 16] = "";
+    if (draft->notice) {
+        SDL_strlcpy(preview, draft->notice, sizeof(preview));
+    } else {
+        for (int start = 0; start < draft->count;) {
+            int end = draft_item_end(start);
+            if (draft->entries[start].text) {
+                size_t length = strlen(preview);
+                for (int i = start; i < end; ++i)
+                    preview[length++] = draft->entries[i].text;
+                preview[length] = '\0';
+            } else {
+                append_shortcut_preview(preview, sizeof(preview), draft->entries + start,
+                                        end - start, draft->entries[start].modifiers);
+            }
+            start = end;
+        }
+        if (composing_shortcut())
+            append_shortcut_preview(preview, sizeof(preview), draft->entries + draft->count,
+                                    draft->pending, draft->modifiers);
+    }
+    if (!preview[0])
+        SDL_strlcpy(preview, "Draft is empty", sizeof(preview));
+
+    char fitted[sizeof(overlay.draft_preview.text)];
+    size_t length = strlen(preview);
+    size_t start = length > sizeof(fitted) - 4 ? length - (sizeof(fitted) - 4) : 0;
+    for (; start <= length; ++start) {
+        int measured;
+        snprintf(fitted, sizeof(fitted), "%s%s", start ? "..." : "", preview + start);
+        if (TTF_SizeUTF8(overlay.font, fitted, &measured, NULL) != 0 || measured <= width)
+            break;
+    }
+    prepare_label(&overlay.draft_preview, overlay.font, fitted, overlay.text);
+}
+
+static void draw_keyboard(int width, int height, int pad, int footer_y)
+{
+    int preview_y = 2 * pad + height / 10;
+    SDL_Rect preview = { pad, preview_y, width - 2 * pad, height / 11 };
+    int inset = pad / 2;
+    prepare_draft_preview(preview.w - 2 * inset);
+    draw_pill(preview, overlay.background);
+    draw_label(&overlay.draft_preview,
+               (SDL_Rect){ preview.x + inset, preview.y, preview.w - 2 * inset, preview.h }, false);
+
+    int top = preview.y + preview.h + pad / 3;
+    int row_height = (footer_y - top - pad / 3) / KEY_ROWS;
     for (int y = 0; y < KEY_ROWS; ++y) {
-        int columns = y == KEY_ROWS - 1 ? 5 : KEY_COLS;
+        int columns = keyboard_rows[y].columns;
         int step = (width - 2 * pad) / columns;
         for (int x = 0; x < columns; ++x) {
+            const struct keyboard_key *key = &keyboard_rows[y].keys[x];
             struct label *label = &overlay.items[y * KEY_COLS + x];
-            char character[] = { keyboard_character(keys[y][x][0]), '\0' };
-            const char *text = y == KEY_ROWS - 1 ? keys[y][x] : character;
+            char character[2];
+            const char *text = key->label;
+            if (composing_shortcut())
+                text = shortcut_key_label(key, character);
+            else if (key->shifted && key->vk != ' ' && overlay.keyboard.shift_text) {
+                character[0] = key->shifted;
+                character[1] = '\0';
+                text = character;
+            }
             bool selected = x == overlay.column && y == overlay.row;
-            SDL_Rect key = { pad + x * step + 3, top + y * row_height + 2, step - 6, row_height - 4 };
+            bool active = y == 0 && x < MODIFIER_KEYS &&
+                          (overlay.keyboard.modifiers & shortcut_modifiers[x].mask);
+            if (y == KEY_ROWS - 1 && !key->vk)
+                active = overlay.keyboard.shift_text;
+            SDL_Rect cell = { pad + x * step + 3, top + y * row_height + 2, step - 6, row_height - 4 };
             if (selected)
-                draw_pill(key, overlay.highlight);
-            prepare_label(label, y == KEY_ROWS - 1 ? overlay.small_font : overlay.font,
+                draw_pill(cell, overlay.highlight);
+            else if (active)
+                draw_pill(cell, overlay.accent);
+            prepare_label(label, y == KEY_ROWS - 1 || y < 2 ? overlay.small_font : overlay.font,
                           text, selected ? overlay.highlighted_text : overlay.text);
-            draw_label(label, key, true);
+            draw_label(label, cell, true);
         }
     }
 }
@@ -795,8 +1110,8 @@ static void draw_title(const char *title, int x, int y, int height, int width, i
 
 static int draw_prompt(enum prompt_item prompt, int anchor, int y, int height, bool right)
 {
-    static const char *const glyphs[PROMPT_COUNT] = { "B", "A", "< >" };
-    static const char *const captions[PROMPT_COUNT] = { "BACK", "OKAY", "CHANGE" };
+    static const char *const glyphs[PROMPT_COUNT] = { "B", "A", "< >", "B", "A", "X", "START" };
+    static const char *const captions[PROMPT_COUNT] = { "BACK", "OKAY", "CHANGE", "CANCEL", "ADD", "DELETE", "SEND" };
     struct label *key = &overlay.prompts[prompt].key;
     struct label *caption = &overlay.prompts[prompt].caption;
     int glyph_w = prepare_label(key, overlay.small_font, glyphs[prompt], overlay.highlighted_text);
@@ -848,16 +1163,19 @@ void stream_overlay_draw(void)
 
     int footer_h = height / 11;
     int footer_y = height - pad - footer_h;
-    if (overlay.view == OVERLAY_KEYBOARD)
-        draw_keyboard(width, height, pad);
-    else
+    if (overlay.view == OVERLAY_KEYBOARD) {
+        draw_keyboard(width, height, pad, footer_y);
+        static const enum prompt_item prompts[] = { PROMPT_SEND, PROMPT_ADD, PROMPT_DELETE, PROMPT_CANCEL };
+        int right = width - pad;
+        for (size_t i = 0; i < SDL_arraysize(prompts); ++i)
+            right -= draw_prompt(prompts[i], right, footer_y, footer_h, true) + pad / 3;
+    } else {
         draw_menu(width, height, pad, footer_y);
-
-    int okay_w = draw_prompt(PROMPT_OKAY, width - pad, footer_y, footer_h, true);
-    draw_prompt(PROMPT_BACK, width - pad - okay_w - pad / 3, footer_y, footer_h, true);
-    if (overlay.view == OVERLAY_MENU &&
-        (overlay.selection == MENU_MOUSE || overlay.selection == MENU_MOUSE_SPEED || overlay.selection == MENU_STATS))
-        draw_prompt(PROMPT_CHANGE, pad, footer_y, footer_h, false);
+        int okay_w = draw_prompt(PROMPT_OKAY, width - pad, footer_y, footer_h, true);
+        draw_prompt(PROMPT_BACK, width - pad - okay_w - pad / 3, footer_y, footer_h, true);
+        if (overlay.selection == MENU_MOUSE || overlay.selection == MENU_MOUSE_SPEED || overlay.selection == MENU_STATS)
+            draw_prompt(PROMPT_CHANGE, pad, footer_y, footer_h, false);
+    }
 
     draw_color(previous_color);
     SDL_SetRenderDrawBlendMode(renderer, previous_blend);
