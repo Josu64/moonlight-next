@@ -136,7 +136,7 @@ static struct {
     char clock_text[24];
     char stats_text[64];
     const char *last_title;
-    enum overlay_view view;
+    enum overlay_view view, keyboard_back;
     enum mouse_speed mouse_speed;
     enum stream_stats_position stats_position;
     int selection, first_visible_row, column, row, battery_percent, title_max_width, draft_width;
@@ -441,6 +441,20 @@ void stream_overlay_toggle(void)
     overlay.dirty = true;
 }
 
+void stream_overlay_open_keyboard(bool return_to_menu)
+{
+    if (overlay.view == OVERLAY_KEYBOARD)
+        return;
+    overlay.keyboard_back = return_to_menu ? OVERLAY_MENU : OVERLAY_HIDDEN;
+    overlay.view = OVERLAY_KEYBOARD;
+    overlay.row = TEXT_ROW;
+    overlay.column = 0;
+    overlay.keyboard = (struct keyboard_draft){0};
+    overlay.next_clock_ms = 0;
+    overlay.draft_dirty = true;
+    overlay.dirty = true;
+}
+
 void stream_overlay_toggle_mouse(void)
 {
     overlay.mouse = !overlay.mouse;
@@ -638,7 +652,7 @@ static void navigate_keyboard(SDL_GameControllerButton button)
         overlay.column = (overlay.column + 1) % columns;
         break;
     case SDL_CONTROLLER_BUTTON_B:
-        overlay.view = OVERLAY_MENU;
+        overlay.view = overlay.keyboard_back;
         break;
     case SDL_CONTROLLER_BUTTON_A:
         overlay.keyboard.notice = NULL;
@@ -704,11 +718,7 @@ bool stream_overlay_navigate(SDL_GameControllerButton button)
             overlay.view = OVERLAY_HIDDEN;
             break;
         case MENU_KEYBOARD:
-            overlay.view = OVERLAY_KEYBOARD;
-            overlay.row = TEXT_ROW;
-            overlay.column = 0;
-            overlay.keyboard = (struct keyboard_draft){0};
-            overlay.draft_dirty = true;
+            stream_overlay_open_keyboard(true);
             break;
         case MENU_END: return true;
         }
@@ -1022,6 +1032,7 @@ static void draw_keyboard(int width, int height, int pad, int footer_y)
                 text = character;
             }
             bool selected = x == overlay.column && y == overlay.row;
+            bool shortcut_active = y == 0 && x == MODIFIER_KEYS && composing_shortcut();
             bool active = y == 0 && x < MODIFIER_KEYS &&
                           (overlay.keyboard.modifiers & shortcut_modifiers[x].mask);
             if (y == KEY_ROWS - 1 && !key->vk)
@@ -1029,10 +1040,15 @@ static void draw_keyboard(int width, int height, int pad, int footer_y)
             SDL_Rect cell = { pad + x * step + 3, top + y * row_height + 2, step - 6, row_height - 4 };
             if (selected)
                 draw_pill(cell, overlay.highlight);
-            else if (active)
+            if (shortcut_active) {
+                int inset = selected ? 2 : 0;
+                draw_pill((SDL_Rect){ cell.x + inset, cell.y + inset, cell.w - 2 * inset, cell.h - 2 * inset },
+                          overlay.accent);
+            } else if (active && !selected) {
                 draw_pill(cell, overlay.accent);
+            }
             prepare_label(label, y == KEY_ROWS - 1 || y < 2 ? overlay.small_font : overlay.font,
-                          text, selected ? overlay.highlighted_text : overlay.text);
+                          text, selected && !shortcut_active ? overlay.highlighted_text : overlay.text);
             draw_label(label, cell, true);
         }
     }
@@ -1101,10 +1117,7 @@ static void draw_title(const char *title, int x, int y, int height, int width, i
     }
 
     int title_w = SDL_min(overlay.title.w, max_text) + 2 * inset;
-    const int border = 2;
     draw_pill((SDL_Rect){ x, y, title_w, height }, overlay.accent);
-    draw_pill((SDL_Rect){ x + border, y + border, title_w - 2 * border,
-        height - 2 * border }, overlay.background);
     draw_label(&overlay.title, (SDL_Rect){ x + inset, y, title_w - 2 * inset, height }, false);
 }
 

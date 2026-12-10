@@ -15,6 +15,7 @@ int stream_overlay_mouse_speed_percent(void);
 int stream_overlay_take_mouse_speed(void);
 void stream_overlay_save_mouse_speed(int speed);
 void stream_overlay_toggle(void);
+void stream_overlay_open_keyboard(bool return_to_menu);
 void stream_overlay_toggle_mouse(void);
 void stream_overlay_show_hardware_indicator(bool brightness);
 void stream_overlay_release_hardware_indicator(void);

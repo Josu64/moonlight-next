@@ -55,10 +55,11 @@ index 57397d9..05a0914 100644
 +        pad->suppressed_axes |= 1u << SDL_CONTROLLER_AXIS_TRIGGERLEFT;
 +      }
        if (pad->menu_held && !pad->menu_used)
-@@ -571,9 +603,15 @@ static bool overlay_button(PGAMEPAD_STATE pad, SDL_GameControllerButton button,
+@@ -571,9 +603,18 @@ static bool overlay_button(PGAMEPAD_STATE pad, SDL_GameControllerButton button,
    } else if (pad->built_in && pad->menu_held && pressed &&
 -             (button == SDL_CONTROLLER_BUTTON_START || button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)) {
 +             (button == SDL_CONTROLLER_BUTTON_START || button == SDL_CONTROLLER_BUTTON_RIGHTSTICK ||
++              button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER ||
 +              (button == SDL_CONTROLLER_BUTTON_BACK && !visible))) {
      pad->menu_used = true;
      pad->suppressed_buttons |= mask;
@@ -68,16 +69,18 @@ index 57397d9..05a0914 100644
 -    else
 +    else if (button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)
        stream_overlay_toggle_mouse();
++    else if (button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
++      stream_overlay_open_keyboard(false);
 +    else {
 +      send_keyboard_key(SDL_SCANCODE_LGUI, KEY_ACTION_DOWN, MODIFIER_META);
 +      send_keyboard_key(SDL_SCANCODE_LGUI, KEY_ACTION_UP, 0);
 +    }
    } else if (visible) {
-@@ -601,2 +639,3 @@ static bool overlay_axis(PGAMEPAD_STATE pad, Uint8 axis, Sint16 value) {
+@@ -601,2 +642,3 @@ static bool overlay_axis(PGAMEPAD_STATE pad, Uint8 axis, Sint16 value) {
      return false;
 +  Sint16 previous = pad->physical_axes[axis];
    pad->physical_axes[axis] = value;
-@@ -610,2 +649,21 @@ static bool overlay_axis(PGAMEPAD_STATE pad, Uint8 axis, Sint16 value) {
+@@ -610,2 +652,21 @@ static bool overlay_axis(PGAMEPAD_STATE pad, Uint8 axis, Sint16 value) {
      return true;
 +
 +  if (pad->built_in && pad->menu_held && axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT) {
@@ -99,20 +102,20 @@ index 57397d9..05a0914 100644
 +  }
 +
    if (!pad->built_in || !stream_overlay_mouse_mode())
-@@ -894,5 +952,3 @@ static int handle_sdl_input(SDL_Window* window, SDL_Event* event) {
+@@ -894,5 +955,3 @@ static int handle_sdl_input(SDL_Window* window, SDL_Event* event) {
    case SDL_KEYDOWN:
 -  case SDL_KEYUP:
 -    button = vk_for_sdl_scancode(event->key.keysym.scancode);
 -
 +  case SDL_KEYUP: {
      int modifiers = 0;
-@@ -911,3 +967,4 @@ static int handle_sdl_input(SDL_Window* window, SDL_Event* event) {
+@@ -911,3 +970,4 @@ static int handle_sdl_input(SDL_Window* window, SDL_Event* event) {
 
 -    LiSendKeyboardEvent(0x80 << 8 | button, event->type==SDL_KEYDOWN?KEY_ACTION_DOWN:KEY_ACTION_UP, modifiers);
 +    send_keyboard_key(event->key.keysym.scancode,
 +                      event->type == SDL_KEYDOWN ? KEY_ACTION_DOWN : KEY_ACTION_UP, modifiers);
 
-@@ -921,2 +978,3 @@ static int handle_sdl_input(SDL_Window* window, SDL_Event* event) {
+@@ -921,2 +981,3 @@ static int handle_sdl_input(SDL_Window* window, SDL_Event* event) {
      break;
 +  }
    case SDL_FINGERDOWN:
