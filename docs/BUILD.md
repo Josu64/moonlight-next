@@ -239,7 +239,7 @@ The tester observed that when a stream starts from the console, the open NextUI 
 
 1. Run `rtk proxy make frontend-test-deploy` to build and install **Moonlight Test** alongside Moonlight Next over USB ADB. Rerun it to refresh the test build after exiting Moonlight. Both Paks use the same source and launcher. Moonlight Test stores its settings and pairing identity under `$USERDATA_PATH/MoonlightTest` and writes `$LOGS_PATH/moonlight-test.txt`. Pair the test client separately the first time.
 2. Launch **Tools → Moonlight Test** for UI and overlay checks, **B**, **M**, volume, power, and any button chord. Check both SDL and the dedicated evdev reader when a change affects both paths. Use the console with Developer open only for quick checks of ordinary gameplay inputs. Follow the [ready handshake](../AGENTS.md#hands-on-testing) for each pass that needs the tester.
-3. After the candidate passes, deploy it to **Moonlight Next** and smoke-test the normal Tools launch, streaming, and return to NextUI.
+3. Once the full batch passes in **Moonlight Test**, bump the version once in `phase5/pak.json` and deploy the entire batch to **Moonlight Next**. Smoke-test the normal Tools launch, streaming, and return to NextUI.
 
 Use `rtk proxy make frontend-test-check` for an unattended check of the test profile and `rtk proxy make frontend-test-logs` to read the latest test launch log over ADB.
 
