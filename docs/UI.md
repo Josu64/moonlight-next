@@ -20,9 +20,9 @@ The installed H700 build discovered the Windows PC, migrated its saved entry, an
 
 ## Streaming settings
 
-Open **Settings** from the main menu to choose defaults for all PCs. Highlight a saved PC and press **X · Customize** to open **PC Settings**. Every streaming setting on that screen offers **Default**, which follows the current global value for the next stream. A specific choice applies only to that PC. **Start** saves and **B** cancels. Newly added PCs start with every setting on **Default**. During the one-time migration from builds before 0.0.22, saved PCs and pairing are carried forward and their streaming settings start at the factory values. [Storage and migration](ARCHITECTURE.md#userdata-and-migration)
+Open **Settings** from the main menu to choose defaults for all PCs. Highlight a saved PC and press **X · Customize** to open **PC Settings**. Every streaming setting on that screen offers **Default**, which follows the current global value for the next stream. A specific choice applies only to that PC. **Start** saves the full draft from any settings screen and returns to PC selection. **B** goes back from a submenu with its changes pending. **B** at the top level discards the whole draft. Newly added PCs start with every setting on **Default**. During the one-time migration from builds before 0.0.22, saved PCs and pairing are carried forward and their streaming settings start at the factory values. [Storage and migration](ARCHITECTURE.md#userdata-and-migration)
 
-Starting in 0.0.23, use **Restore defaults** at the bottom of either screen. In **PC Settings**, it switches every setting for that PC to **Default** so it inherits the global values. In **Settings**, it restores the app's factory values. Press **Start** to save the reset or **B** to discard it.
+Starting in 0.0.23, use **Restore defaults** at the bottom of either screen. In **PC Settings**, it switches every setting for that PC to **Default** so it inherits the global values. In **Settings**, it restores the factory streaming values. Press **Start** to save the reset or **B** at the top level to discard it.
 
 **Stream resolution** sets what Moonlight requests from the PC on the next stream. The presets are **720 × 480 (3:2)**, **640 × 480 (4:3)**, **768 × 432 (16:9)**, and **1280 × 720 (16:9)**. The factory preset is **720 × 480**, the RG34XX-SP's panel resolution. Auto uses FFmpeg for the other presets because Cedar is currently enabled only for 720 × 480 at 60 FPS.
 
@@ -48,7 +48,7 @@ In two follow-up Desktop streams on the same build, the tester set the PC to 4 M
 
 Open **Settings → Mouse Mode** to set the handheld controls for every PC. Choose **Right stick**, **Left stick**, or **D-pad** for the pointer. A quick D-pad tap moves the pointer a short distance, and holding a direction speeds it up. **Mouse Speed** in the stream menu applies to each pointer option.
 
-**Click buttons** maps **R1 / R2** or physical **Y / X** to left and right click, in that order. **Swap left/right click** reverses the selected pair. The defaults are **Right stick**, **R1 / R2**, and swap **Off**. Press **Start** to save or **B** to discard the changes. **Restore defaults** stages the original mouse controls.
+**Click buttons** maps **R1 / R2** or physical **Y / X** to left and right click, in that order. **Swap left/right click** reverses the selected pair. The defaults are **Right stick**, **R1 / R2**, and swap **Off**. **Restore defaults** stages the original mouse controls. **Start** saves all pending settings changes and returns to PC selection.
 
 ## In-stream menu
 

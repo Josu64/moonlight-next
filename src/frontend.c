@@ -741,15 +741,14 @@ static int bitrate_option(unsigned int bitrate)
     return CUSTOM_BITRATE;
 }
 
-static bool save_mouse_controls(const struct mouse_controls *controls)
+static bool stage_mouse_controls(const char *path, const struct mouse_controls *controls,
+                                 char temporary[PATH_MAX])
 {
-    const char *path = getenv("MOONLIGHT_MOUSE_CONTROLS_FILE");
     if (!path || !*path)
         return false;
 
-    char temporary[PATH_MAX];
-    int length = snprintf(temporary, sizeof(temporary), "%s.XXXXXX", path);
-    if (length < 0 || (size_t)length >= sizeof(temporary))
+    int length = snprintf(temporary, PATH_MAX, "%s.XXXXXX", path);
+    if (length < 0 || length >= PATH_MAX)
         return false;
     int fd = mkstemp(temporary);
     if (fd < 0)
@@ -760,7 +759,7 @@ static bool save_mouse_controls(const struct mouse_controls *controls)
         bool written = fprintf(output, "v1\t%u\t%u\t%u\n", (unsigned)controls->pointer,
                                (unsigned)controls->click_buttons, (unsigned)controls->swap_clicks) > 0 &&
                        fflush(output) == 0 && fsync(fd) == 0;
-        if (fclose(output) == 0 && written && rename(temporary, path) == 0)
+        if (fclose(output) == 0 && written)
             return true;
     } else {
         close(fd);
@@ -769,7 +768,7 @@ static bool save_mouse_controls(const struct mouse_controls *controls)
     return false;
 }
 
-static void edit_mouse_controls(struct mouse_controls *saved, bool preview)
+static bool edit_mouse_controls(struct mouse_controls *draft)
 {
     ap_option pointer[] = {
         [MOUSE_RIGHT_STICK] = { .label = "Right stick" },
@@ -784,11 +783,11 @@ static void edit_mouse_controls(struct mouse_controls *saved, bool preview)
     enum { POINTER, CLICKS, SWAP, RESTORE };
     ap_options_item items[] = {
         [POINTER] = { .label = "Pointer", .type = AP_OPT_STANDARD, .options = pointer,
-                      .option_count = SDL_arraysize(pointer), .selected_option = saved->pointer },
+                      .option_count = SDL_arraysize(pointer), .selected_option = draft->pointer },
         [CLICKS] = { .label = "Click buttons", .type = AP_OPT_STANDARD, .options = clicks,
-                     .option_count = SDL_arraysize(clicks), .selected_option = saved->click_buttons },
+                     .option_count = SDL_arraysize(clicks), .selected_option = draft->click_buttons },
         [SWAP] = { .label = "Swap left/right click", .type = AP_OPT_STANDARD, .options = swap,
-                   .option_count = SDL_arraysize(swap), .selected_option = saved->swap_clicks },
+                   .option_count = SDL_arraysize(swap), .selected_option = draft->swap_clicks },
         [RESTORE] = { .label = "Restore defaults", .type = AP_OPT_CLICKABLE },
     };
     ap_footer_item footer[] = {
@@ -801,22 +800,17 @@ static void edit_mouse_controls(struct mouse_controls *saved, bool preview)
     };
     while (true) {
         ap_options_list_result choice;
-        if (ap_options_list(&options, &choice) != AP_OK)
-            return;
-        if (choice.action == AP_ACTION_CONFIRMED) {
-            struct mouse_controls controls = {
-                .pointer = items[POINTER].selected_option,
-                .click_buttons = items[CLICKS].selected_option,
-                .swap_clicks = items[SWAP].selected_option != 0,
-            };
-            if (preview || save_mouse_controls(&controls))
-                *saved = controls;
-            else
-                show_message("Couldn't save Mouse Mode settings.");
-            return;
+        int result = ap_options_list(&options, &choice);
+        if (result != AP_OK && result != AP_CANCELLED)
+            return false;
+        if (choice.action == AP_ACTION_CONFIRMED || choice.action == AP_ACTION_BACK) {
+            draft->pointer = items[POINTER].selected_option;
+            draft->click_buttons = items[CLICKS].selected_option;
+            draft->swap_clicks = items[SWAP].selected_option != 0;
+            return choice.action == AP_ACTION_CONFIRMED;
         }
         if (choice.action != AP_ACTION_SELECTED || choice.focused_index != RESTORE)
-            return;
+            return false;
         for (int i = 0; i < RESTORE; ++i)
             items[i].selected_option = 0;
         options.initial_selected_index = RESTORE;
@@ -829,6 +823,7 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
 {
     static const char *const preset_labels[] = {"4 Mbps (Low)", "8 Mbps (Balanced)", "12 Mbps (High)"};
     struct stream_settings effective = resolve_stream_settings(&saved->defaults, host ? &host->settings : NULL);
+    struct mouse_controls mouse_draft = *mouse;
     unsigned int custom_rate = effective.values[STREAM_BITRATE];
     char custom_label[24];
 
@@ -897,39 +892,15 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
         ap_options_list_result choice;
         if (ap_options_list(&options, &choice) != AP_OK)
             return;
-        if (choice.action == AP_ACTION_CONFIRMED) {
-            struct stream_settings settings = {0};
-            unsigned int edited_fields = 0;
-            for (int i = 0; i < STREAM_SETTING_COUNT; ++i) {
-                if (setting_rows[i] < 0)
-                    continue;
-                edited_fields |= 1u << i;
-                const ap_options_item *item = &items[setting_rows[i]];
-                int index = item->selected_option;
-                if (host && index == item->option_count - 1)
-                    continue;
-                unsigned int value = index;
-                if (i == STREAM_BITRATE)
-                    value = index == CUSTOM_BITRATE ? custom_rate : preset_rates[index];
-                if (!host && restored && value == stream_setting_definitions[i].default_value)
-                    continue;
-                settings.is_set[i] = true;
-                settings.values[i] = value;
-            }
-            if (save_stream_settings(path, saved, host, &settings, edited_fields) < 0)
-                show_message("Couldn't save streaming settings.");
-            return;
-        }
-        if (choice.action != AP_ACTION_SELECTED)
+        if (choice.action != AP_ACTION_CONFIRMED && choice.action != AP_ACTION_SELECTED)
             return;
 
         options.initial_selected_index = choice.focused_index;
         options.visible_start_index = choice.visible_start_index;
-        if (choice.focused_index == mouse_row) {
-            edit_mouse_controls(mouse, path == NULL);
+        if (choice.action == AP_ACTION_SELECTED && choice.focused_index == mouse_row &&
+            !edit_mouse_controls(&mouse_draft))
             continue;
-        }
-        if (choice.focused_index == restore_row) {
+        if (choice.action == AP_ACTION_SELECTED && choice.focused_index == restore_row) {
             struct stream_settings defaults = resolve_stream_settings(
                 host ? &saved->defaults : &(struct stream_settings){0}, NULL);
             custom_rate = defaults.values[STREAM_BITRATE];
@@ -947,19 +918,67 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
             restored = true;
             continue;
         }
-        if (choice.focused_index != custom_row)
-            return;
-
-        char initial[12];
-        snprintf(initial, sizeof(initial), "%u", custom_rate);
-        ap_keyboard_result bitrate = {0};
-        if (ap_keyboard(initial, "Bitrate in kbps. Press Start to apply.",
-                        AP_KB_NUMERIC, &bitrate) == AP_OK) {
-            if (parse_bitrate(bitrate.text, &custom_rate))
-                items[setting_rows[STREAM_BITRATE]].selected_option = CUSTOM_BITRATE;
-            else
-                show_message("Enter a bitrate from 1000 to 30000 kbps.");
+        if (choice.action == AP_ACTION_SELECTED && choice.focused_index == custom_row) {
+            char initial[12];
+            snprintf(initial, sizeof(initial), "%u", custom_rate);
+            ap_keyboard_result bitrate = {0};
+            if (ap_keyboard(initial, "Bitrate in kbps", AP_KB_NUMERIC, &bitrate) != AP_OK)
+                continue;
+            if (!parse_bitrate(bitrate.text, &custom_rate)) {
+                show_message("Enter a bitrate from 1,000 to 30,000 kbps.");
+                continue;
+            }
+            items[setting_rows[STREAM_BITRATE]].selected_option = CUSTOM_BITRATE;
         }
+
+        const struct stream_settings *existing = host ? &host->settings : &saved->defaults;
+        struct stream_settings settings = {0};
+        unsigned int edited_fields = 0;
+        for (int i = 0; i < STREAM_SETTING_COUNT; ++i) {
+            if (setting_rows[i] < 0)
+                continue;
+            const ap_options_item *item = &items[setting_rows[i]];
+            int index = item->selected_option;
+            bool is_set = !host || index != item->option_count - 1;
+            unsigned int value = index;
+            if (is_set && i == STREAM_BITRATE)
+                value = index == CUSTOM_BITRATE ? custom_rate : preset_rates[index];
+            if (!host && restored)
+                is_set = value != stream_setting_definitions[i].default_value;
+            else if (!host && !existing->is_set[i] && value == effective.values[i])
+                is_set = false;
+            if (is_set == existing->is_set[i] && (!is_set || value == existing->values[i]))
+                continue;
+            edited_fields |= 1u << i;
+            settings.is_set[i] = is_set;
+            settings.values[i] = value;
+        }
+
+        bool mouse_changed = mouse_draft.pointer != mouse->pointer ||
+                             mouse_draft.click_buttons != mouse->click_buttons ||
+                             mouse_draft.swap_clicks != mouse->swap_clicks;
+        const char *mouse_path = getenv("MOONLIGHT_MOUSE_CONTROLS_FILE");
+        bool write_mouse = mouse_changed && path;
+        char mouse_temp[PATH_MAX];
+        if (write_mouse && !stage_mouse_controls(mouse_path, &mouse_draft, mouse_temp)) {
+            show_message("Couldn't save Mouse Mode settings.");
+            continue;
+        }
+        if (edited_fields && save_stream_settings(path, saved, host, &settings, edited_fields) < 0) {
+            if (write_mouse)
+                unlink(mouse_temp);
+            show_message("Couldn't save streaming settings.");
+            continue;
+        }
+        if (write_mouse && rename(mouse_temp, mouse_path) < 0) {
+            unlink(mouse_temp);
+            show_message(edited_fields ? "Streaming settings saved. Couldn't save Mouse Mode settings."
+                                       : "Couldn't save Mouse Mode settings.");
+            continue;
+        }
+        if (mouse_changed)
+            *mouse = mouse_draft;
+        return;
     }
 }
 

@@ -247,6 +247,8 @@ For the keyboard check, start Desktop from **Moonlight Test** with a blank text 
 
 ### Verify streaming settings
 
+Change a global streaming option, open **Mouse Mode**, and change the pointer. Press **Start** from Mouse Mode. Verify that PC selection opens directly and that reopening Settings shows both values. Repeat with **B** from Mouse Mode and **Start** from Settings to check that backing out of a submenu keeps its changes in the draft.
+
 Use `rtk proxy make frontend-preview` to check the menus with in-memory settings. On the regular handheld Pak, `rtk proxy make frontend-check` prints the first saved PC's effective settings and lists its apps. For a clean or migration test, use the staged Pak's `launch.sh --check` with `USERDATA_PATH` pointing to an empty directory or a directory with an older `Moonlight/hosts.tsv` fixture. To check a specific PC in a multi-PC fixture, place it first. Use a separately paired test client for live checks. A newly paired Vibepollo client may need **Launch applications** in **Client Management**.
 
 1. Save a global bitrate of 12 Mbps and leave a PC on **Default**. Verify 12,000 kbps, then set that PC to 4 Mbps and verify 4,000 kbps. A second PC on **Default** should still resolve to 12,000 kbps.

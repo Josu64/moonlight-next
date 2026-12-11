@@ -22,7 +22,7 @@ The live Cedar path copies out of each NV12 picture before returning it to Cedar
 
 ## Streaming settings
 
-The host list offers **Settings** even with zero saved PCs. The contextual **X · Customize** action on a saved PC opens **PC Settings**. Both screens use the same setting definitions and keep edits in the frontend until **Start** saves them. **B** discards the draft. [Settings controls](UI.md#streaming-settings) · [Frontend](../src/frontend.c)
+The host list offers **Settings** even with zero saved PCs. The contextual **X · Customize** action on a saved PC opens **PC Settings**. Each settings session owns a draft shared by its submenus. **Start** from any settings screen commits the draft and returns to PC selection. **B** from a submenu keeps its draft edits and goes back to its parent. **B** at the top level discards the draft. Submenus pass their draft changes and save intent to the parent editor, which persists changed fields and keeps the draft available if a write fails. [Settings controls](UI.md#streaming-settings) · [Frontend](../src/frontend.c)
 
 ### Precedence and resets
 

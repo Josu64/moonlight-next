@@ -158,6 +158,10 @@ In a Desktop stream launched through **Tools → Moonlight Test** with the SDL r
 
 USB ADB installed **Moonlight Next 0.3.5** with the same frontend and engine binaries as the tested Pak. The existing regular profile and pairing files matched before and after the update, and the regular Pak found all four apps.
 
+### Saving from Settings submenus
+
+On December 11, 2026, a macOS fixture drove the frontend with Apostrophe `5ed3f74` and isolated userdata. **Start** from Mouse Mode or the custom bitrate editor saved the pending streaming and mouse settings and closed Settings. **B** from Mouse Mode returned to its parent with the edits pending, and **B** at the top level left both files unchanged. An injected streaming-settings write failure left the previous mouse settings on disk. The H700 candidate was staged in Moonlight Test for the normal Tools launch.
+
 ## NextUI paths
 
 - ADB sees `/mnt/SDCARD` as a symlink to `/mnt/sdcard`, mounted from this unit's firmware data partition. The streaming Pak installs at `/mnt/SDCARD/Tools/h700/Moonlight Next.pak`. `Moonlight.pak` is the Phase 1 smoke test.

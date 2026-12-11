@@ -9,6 +9,6 @@
   "platforms": ["h700"],
   "launch": "launch.sh",
   "changelog": {
-    "v0.3.5": "Adds D-pad and stick pointer controls, configurable mouse clicks, and an M + R1 Mouse Mode shortcut. Also unifies connection screens and restores saved PC names from discovery."
+    "v0.3.5": "Adds configurable Mouse Mode controls and an M + R1 shortcut, saves the full Settings draft from any submenu, unifies connection screens, and recovers saved PC names."
   }
 }

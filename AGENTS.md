@@ -11,6 +11,11 @@ Read [DevelopmentPlan.md](DevelopmentPlan.md), [docs/HARDWARE.md](docs/HARDWARE.
 - Preserve upstream licenses and attribution. Confirm the license and provenance of every dependency before incorporating it.
 - Update the hardware notes, research, and roadmap as experiments establish new evidence. Record the device build, software revisions, and measurement method with each benchmark.
 
+## Settings navigation
+
+- Keep one draft for each Settings or PC Settings session, shared by its submenus. **Start · Save** on any settings screen saves the whole draft and returns to PC selection.
+- **B · Back** from a submenu keeps its edits in the draft and returns to the parent. **B · Back** from the top-level settings screen discards the draft. Keep the draft available if a save fails.
+
 ## Local commits
 
 - Make a local commit when a requested change is complete, unless the maintainer asks otherwise. On longer tasks, commit completed changes separately when each can be reviewed on its own.
