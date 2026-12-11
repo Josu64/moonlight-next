@@ -138,7 +138,7 @@ On December 11, 2026, a USB ADB check ran the Moonlight Test 0.3.2 candidate on 
 
 The tester then opened **Tools → Moonlight Test** with a seeded **Windows PC** label and confirmed the discovered name in both the main menu and the connection screen. The Apps list opened and USB ADB confirmed that the repaired file matched the original test profile byte for byte.
 
-The USB ADB update installed the same frontend as **Moonlight Next 0.3.3**. The saved profile, pairing files, and mouse speed matched before and after the update. The regular Pak's app-list check returned four apps. A stream through **Tools → Moonlight Next** is pending.
+The USB ADB update installed the same frontend as **Moonlight Next 0.3.3**. The regular Pak found four apps, and the normal Tools launch repaired the PC name. The endpoint, settings, pairing files, and mouse speed matched before the update and after the repair. The tester confirmed the Desktop picture, and the engine log showed FFmpeg decoding at 768 × 432 after a 60 FPS, 8 Mbps request. The host confirmed that the session ended, and USB ADB showed Moonlight had exited and NextUI's presenter was running again.
 
 ## NextUI paths
 
