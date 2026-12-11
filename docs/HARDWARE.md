@@ -134,7 +134,11 @@ The **0.3.2** SDL pass used Moonlight Test `0b326c2` on the same handheld and fi
 
 ### Saved PC name recovery
 
-On December 11, 2026, a USB ADB check ran the Moonlight Test 0.3.2 candidate on the RG34XX-SP with NextUI `NextUI-20261013-0` (`39a06de`) and Linux `4.9.170`. With SDL's dummy video driver and an isolated copy of the saved settings, the frontend replaced the legacy label using live mDNS from the Moonlight Embedded `33142e5` engine. Comparing the file before and after confirmed the endpoint rows and settings were preserved. A fresh process kept the learned name when a test engine simulated failed discovery. The normal Tools launch is pending.
+On December 11, 2026, a USB ADB check ran the Moonlight Test 0.3.2 candidate on the RG34XX-SP with NextUI `NextUI-20261013-0` (`39a06de`) and Linux `4.9.170`. With SDL's dummy video driver and an isolated copy of the saved settings, the frontend replaced the legacy label using live mDNS from the Moonlight Embedded `33142e5` engine. Comparing the file before and after confirmed the endpoint rows and settings were preserved. A fresh process kept the learned name when a test engine simulated failed discovery.
+
+The tester then opened **Tools → Moonlight Test** with a seeded **Windows PC** label and confirmed the discovered name in both the main menu and the connection screen. The Apps list opened and USB ADB confirmed that the repaired file matched the original test profile byte for byte.
+
+The USB ADB update installed the same frontend as **Moonlight Next 0.3.3**. The saved profile, pairing files, and mouse speed matched before and after the update. The regular Pak's app-list check returned four apps. A stream through **Tools → Moonlight Next** is pending.
 
 ## NextUI paths
 

@@ -1,6 +1,6 @@
 {
   "name": "Moonlight Next",
-  "version": "v0.3.2",
+  "version": "v0.3.3",
   "type": "TOOL",
   "description": "Find PCs, pair, and stream apps",
   "author": "Josu64",
@@ -9,6 +9,6 @@
   "platforms": ["h700"],
   "launch": "launch.sh",
   "changelog": {
-    "v0.3.2": "Adds a keyboard composer with M + L1 and Y to finish shortcuts, configurable session behavior on sleep, and in-stream volume and brightness indicators."
+    "v0.3.3": "Restores PC names in the main menu when discovery finds a match for a saved placeholder label."
   }
 }
