@@ -30,6 +30,7 @@ fi
 umask 077
 export MOONLIGHT_HOSTS="$userdata/hosts.tsv" MOONLIGHT_KEYDIR="$userdata/keys"
 export MOONLIGHT_MOUSE_SPEED_FILE="$userdata/mouse-speed"
+export MOONLIGHT_MOUSE_CONTROLS_FILE="$userdata/mouse-controls"
 unset MOONLIGHT_EXPERIMENTAL_CONTROLLER_READER
 if [ -f "$userdata/enable-experimental-controller-reader" ]; then
     export MOONLIGHT_EXPERIMENTAL_CONTROLLER_READER=1

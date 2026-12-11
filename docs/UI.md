@@ -44,6 +44,12 @@ On December 4, 2026, the tester paired the clean Moonlight Settings Test 0.0.22 
 
 In two follow-up Desktop streams on the same build, the tester set the PC to 4 Mbps and then switched it back to **Default**. The global value stayed at 12 Mbps. The saved PC row contained a 4,000 kbps override in the first pass and inherited bitrate in the second. The engine logged requests for 4,000 and 12,000 kbps respectively, and both streams exited with status 0. Both passes used the dedicated controller reader. The filtered ADB logs are `desktop-override.log` and `desktop-default.log` in the same directory.
 
+## Mouse Mode settings
+
+Open **Settings → Mouse Mode** to set the handheld controls for every PC. Choose **Right stick**, **Left stick**, or **D-pad** for the pointer. A quick D-pad tap moves the pointer a short distance, and holding a direction speeds it up. **Mouse Speed** in the stream menu applies to each pointer option.
+
+**Click buttons** maps **R1 / R2** or physical **Y / X** to left and right click, in that order. **Swap left/right click** reverses the selected pair. The defaults are **Right stick**, **R1 / R2**, and swap **Off**. Press **Start** to save or **B** to discard the changes. **Restore defaults** stages the original mouse controls.
+
 ## In-stream menu
 
 Tap **M** to open the menu over live video and audio. The menu shows the streamed app title, the handheld battery percentage, and the clock in the NextUI time format. Use **Up** and **Down** to move through the list. The rows scroll as needed while the title and button prompts stay in place. Press **A** to select or **B** to go back. **Continue** returns to the stream. Selecting **End Session** starts closing the session on the PC immediately.
@@ -54,7 +60,7 @@ Tap **M** to open the menu over live video and audio. The menu shows the streame
 - **Volume Up/Down** and **M + Volume Up/Down** show the corresponding NextUI indicator over the video. It stays visible while a volume button is held and clears shortly after release. With **Stream Stats** at the top, the indicator appears below the stats strip.
 - **M + L2** opens the Windows app switcher. Hold **M** and tap **L2** once per window you want to move through. Release **M** to select the highlighted window.
 - **M + Select** taps the Windows key. Hold **M** first with the stream menu closed.
-- **Mouse Mode** shows its current state on the right. Use **Left** or **Right** to change it while the menu is open. Press **A**, **B**, or **M** to return to the stream with that selection. **M + R3** toggles it from the stream. The right stick moves the PC pointer. **R1** clicks left and **R2** clicks right.
+- **Mouse Mode** shows its current state on the right. Use **Left** or **Right** to change it while the menu is open. Press **A**, **B**, or **M** to return to the stream with that selection. Hold **M** and tap **R1** to toggle Mouse Mode in the stream. The selected stick also provides **M + L3** for the left stick or **M + R3** for the right stick. While a menu is open, the D-pad navigates and mouse input pauses.
 - **Mouse Speed** uses **Left** and **Right** to choose **Slow** (25%), **Medium** (55%), or **Fast** (100% of the original speed). **Medium** is the default. The selected speed is shared by all PCs and saved for future streams.
 - **Stream Stats** uses **Left** and **Right** to choose **Off**, **Top**, or **Bottom** for the current stream. The strip shows received and presented video FPS, in that order, and the network round-trip estimate. **Unstable** appears when Moonlight detects a poor connection or sustained RTT variation. The strip starts off for each stream.
 - **Keyboard** opens a single draft for text and shortcuts. Use the D-pad to select a key and **A** to add it. **Shift text** changes letters and symbols for typing. **X** deletes the last character or shortcut. Press **Start** to send the draft in order and return to the stream. **B** discards the draft and returns to the screen that opened the keyboard.

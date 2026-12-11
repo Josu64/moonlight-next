@@ -20,6 +20,7 @@ tar -xf "$stage/apostrophe.tar" -C "$stage"
 patch -d "$stage" -p1 -F 0 -s < "$root/phase5/apostrophe-options-subtitle.patch"
 patch -d "$stage" -p1 -F 0 -s < "$root/phase5/apostrophe-frontend-controls.patch"
 cp "$root/src/frontend.c" "$root/src/frontend-hosts.c" "$root/src/frontend-hosts.h" "$stage/"
+cp "$root/baseline/mouse-controls.h" "$stage/"
 
 if [ "$1" = mac ]; then
     if ! pkg-config --exists sdl2 SDL2_ttf SDL2_image; then
@@ -34,7 +35,7 @@ if [ "$1" = mac ]; then
     exit
 fi
 
-tar -cf "$stage/source.tar" -C "$stage" frontend.c frontend-hosts.c frontend-hosts.h include
+tar -cf "$stage/source.tar" -C "$stage" frontend.c frontend-hosts.c frontend-hosts.h mouse-controls.h include
 docker run --rm -i --platform linux/arm64 --network none \
     --user "$(id -u):$(id -g)" --workdir /tmp "$1" sh -eu -c '
         export LC_ALL=C

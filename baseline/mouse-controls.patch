@@ -1,0 +1,228 @@
+diff --git a/src/input/sdl.c b/src/input/sdl.c
+index 78cb48a..b406999 100644
+--- a/src/input/sdl.c
++++ b/src/input/sdl.c
+@@ -22,6 +22,7 @@
+ #include "../stream-overlay.h"
+ #include "../latency-trace.h"
+ #include "controller-reader.h"
++#include "mouse-controls.h"
+
+ #include <Limelight.h>
+
+@@ -49,6 +50,7 @@ typedef struct _GAMEPAD_STATE {
+   int buttons;
+   unsigned held_buttons, suppressed_buttons, suppressed_axes, volume_buttons;
+   Sint16 physical_axes[SDL_CONTROLLER_AXIS_MAX];
++  Uint64 dpad_since;
+   bool built_in, h700_fixed_layout, menu_held, menu_used, left_click, right_click;
+   bool menu_l2_pending, shortcut_alt_held;
+   SDL_JoystickID sdl_id;
+@@ -72,6 +74,7 @@ static SDL_mutex *reader_lock;
+ static PGAMEPAD_STATE reader_pad;
+ static bool reader_lost, reader_quit;
+ static bool nintendo_layout;
++static struct mouse_controls mouse_controls;
+
+ static int activeGamepadMask = 0;
+
+@@ -507,6 +510,11 @@ void sdlinput_init(char* mappings) {
+   memset(gamepads, 0, sizeof(gamepads));
+   const char *layout = getenv("MOONLIGHT_CONTROLLER_LAYOUT");
+   nintendo_layout = layout && strcmp(layout, "nintendo") == 0;
++  mouse_controls = load_mouse_controls();
++  static const char *const pointers[] = { "Right stick", "Left stick", "D-pad" };
++  printf("Mouse controls: %s, %s%s\n", pointers[mouse_controls.pointer],
++         mouse_controls.click_buttons == MOUSE_FACE_BUTTONS ? "Y / X" : "R1 / R2",
++         mouse_controls.swap_clicks ? " (swapped)" : "");
+
+   SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
+ #if !SDL_VERSION_ATLEAST(2, 0, 9)
+@@ -533,6 +541,7 @@ enum { STICK_DEAD_ZONE = 5000, TRIGGER_THRESHOLD = 16000, MOUSE_STEP_MS = 12 };
+ static void neutralize_gamepad(PGAMEPAD_STATE pad) {
+   release_shortcut_alt(pad);
+   release_gamepad_mouse(pad);
++  pad->dpad_since = 0;
+   pad->menu_l2_pending = false;
+   pad->suppressed_buttons |= pad->held_buttons;
+   for (int axis = 0; axis < SDL_CONTROLLER_AXIS_MAX; ++axis) {
+@@ -567,12 +576,43 @@ static void send_guide(PGAMEPAD_STATE pad, bool pressed) {
+                              pad->rightStickX, pad->rightStickY);
+ }
+
++static bool is_mouse_toggle(SDL_GameControllerButton button) {
++  return button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER ||
++         (mouse_controls.pointer == MOUSE_RIGHT_STICK && button == SDL_CONTROLLER_BUTTON_RIGHTSTICK) ||
++         (mouse_controls.pointer == MOUSE_LEFT_STICK && button == SDL_CONTROLLER_BUTTON_LEFTSTICK);
++}
++
++static void mouse_click(PGAMEPAD_STATE pad, bool secondary, bool pressed) {
++  if (secondary != mouse_controls.swap_clicks)
++    set_mouse_button(&pad->right_click, pressed, BUTTON_RIGHT);
++  else
++    set_mouse_button(&pad->left_click, pressed, BUTTON_LEFT);
++}
++
++static bool mouse_button(PGAMEPAD_STATE pad, SDL_GameControllerButton button, bool pressed) {
++  if (mouse_controls.pointer == MOUSE_DPAD &&
++      button >= SDL_CONTROLLER_BUTTON_DPAD_UP && button <= SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
++    return true;
++  if (mouse_controls.click_buttons == MOUSE_SHOULDERS && button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
++    mouse_click(pad, false, pressed);
++    return true;
++  }
++  // The built-in H700 SDL mapping labels physical Y as X and physical X as Y.
++  if (mouse_controls.click_buttons == MOUSE_FACE_BUTTONS &&
++      (button == SDL_CONTROLLER_BUTTON_X || button == SDL_CONTROLLER_BUTTON_Y)) {
++    mouse_click(pad, button == SDL_CONTROLLER_BUTTON_Y, pressed);
++    return true;
++  }
++  return false;
++}
++
+ // Handle local input before updating the gamepad state sent to the host.
+ static bool overlay_button(PGAMEPAD_STATE pad, SDL_GameControllerButton button,
+                            bool pressed, bool *quit) {
+   unsigned mask = 1u << button;
+   bool visible = stream_overlay_visible();
+   bool mouse_mode = stream_overlay_mouse_mode();
++  bool new_press = pressed && !(pad->held_buttons & mask);
+   if (pressed)
+     pad->held_buttons |= mask;
+   else
+@@ -615,8 +655,8 @@ static bool overlay_button(PGAMEPAD_STATE pad, SDL_GameControllerButton button,
+       if (pad->built_in && button == SDL_CONTROLLER_BUTTON_START)
+         send_guide(pad, false);
+     }
+-  } else if (pad->built_in && pad->menu_held && pressed &&
+-             (button == SDL_CONTROLLER_BUTTON_START || button == SDL_CONTROLLER_BUTTON_RIGHTSTICK ||
++  } else if (pad->built_in && pad->menu_held && new_press &&
++             (button == SDL_CONTROLLER_BUTTON_START || is_mouse_toggle(button) ||
+               button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER ||
+               (button == SDL_CONTROLLER_BUTTON_BACK && !visible))) {
+     pad->menu_used = true;
+@@ -624,7 +664,7 @@ static bool overlay_button(PGAMEPAD_STATE pad, SDL_GameControllerButton button,
+     release_shortcut_alt(pad);
+     if (button == SDL_CONTROLLER_BUTTON_START)
+       send_guide(pad, true);
+-    else if (button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)
++    else if (is_mouse_toggle(button))
+       stream_overlay_toggle_mouse();
+     else if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
+       stream_overlay_open_keyboard(false);
+@@ -640,8 +680,8 @@ static bool overlay_button(PGAMEPAD_STATE pad, SDL_GameControllerButton button,
+         button ^= 1;
+       *quit = stream_overlay_navigate(button);
+     }
+-  } else if (mouse_mode && pad->built_in && button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
+-    set_mouse_button(&pad->left_click, pressed, BUTTON_LEFT);
++  } else if (mouse_mode && pad->built_in && mouse_button(pad, button, pressed)) {
++    pad->menu_used |= pad->menu_held && pressed;
+   } else {
+     if (pad->menu_held && pressed)
+       pad->menu_used = true;
+@@ -686,10 +726,14 @@ static bool overlay_axis(PGAMEPAD_STATE pad, Uint8 axis, Sint16 value) {
+
+   if (!pad->built_in || !stream_overlay_mouse_mode())
+     return false;
+-  if (axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) {
+-    set_mouse_button(&pad->right_click, value >= TRIGGER_THRESHOLD, BUTTON_RIGHT);
++  if (axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT && mouse_controls.click_buttons == MOUSE_SHOULDERS) {
++    mouse_click(pad, true, value >= TRIGGER_THRESHOLD);
+     return true;
+   }
++  if (mouse_controls.pointer == MOUSE_DPAD)
++    return false;
++  if (mouse_controls.pointer == MOUSE_LEFT_STICK)
++    return axis == SDL_CONTROLLER_AXIS_LEFTX || axis == SDL_CONTROLLER_AXIS_LEFTY;
+   return axis == SDL_CONTROLLER_AXIS_RIGHTX || axis == SDL_CONTROLLER_AXIS_RIGHTY;
+ }
+
+@@ -704,6 +748,30 @@ static short mouse_step(const GAMEPAD_STATE *pad, int axis) {
+   return value < 0 ? -speed : speed;
+ }
+
++static void mouse_direction(const GAMEPAD_STATE *pad, short *x, short *y) {
++  if (mouse_controls.pointer == MOUSE_DPAD) {
++    unsigned buttons = pad->held_buttons & ~pad->suppressed_buttons;
++    *x = !!(buttons & (1u << SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) -
++         !!(buttons & (1u << SDL_CONTROLLER_BUTTON_DPAD_LEFT));
++    *y = !!(buttons & (1u << SDL_CONTROLLER_BUTTON_DPAD_DOWN)) -
++         !!(buttons & (1u << SDL_CONTROLLER_BUTTON_DPAD_UP));
++  } else if (mouse_controls.pointer == MOUSE_LEFT_STICK) {
++    *x = mouse_step(pad, SDL_CONTROLLER_AXIS_LEFTX);
++    *y = mouse_step(pad, SDL_CONTROLLER_AXIS_LEFTY);
++  } else {
++    *x = mouse_step(pad, SDL_CONTROLLER_AXIS_RIGHTX);
++    *y = mouse_step(pad, SDL_CONTROLLER_AXIS_RIGHTY);
++  }
++}
++
++static bool mouse_pointer_is_moving(const GAMEPAD_STATE *pad) {
++  if (!stream_overlay_mouse_mode() || stream_overlay_visible())
++    return false;
++  short x, y;
++  mouse_direction(pad, &x, &y);
++  return x || y;
++}
++
+ static short scaled_mouse_step(short step, int percent, int *remainder) {
+   // Carry subpixel movement across ticks so small deflections still move at Slow speed.
+   if (!step || (step < 0 && *remainder > 0) || (step > 0 && *remainder < 0))
+@@ -718,21 +786,32 @@ Uint64 sdlinput_update_mouse(Uint64 now) {
+   static int x_remainder, y_remainder, previous_percent;
+   if (stream_overlay_mouse_mode() && !stream_overlay_visible()) {
+     for (int i = 0; i < MAX_GAMEPADS; ++i) {
+-      const GAMEPAD_STATE *pad = &gamepads[i];
++      PGAMEPAD_STATE pad = &gamepads[i];
+       if (!pad->initialized || !pad->built_in)
+         continue;
+-      short x = mouse_step(pad, SDL_CONTROLLER_AXIS_RIGHTX);
+-      short y = mouse_step(pad, SDL_CONTROLLER_AXIS_RIGHTY);
+-      if (!x && !y)
++      short x, y;
++      mouse_direction(pad, &x, &y);
++      if (!x && !y) {
++        pad->dpad_since = 0;
+         break;
+-      int percent = stream_overlay_mouse_speed_percent();
+-      if (percent != previous_percent) {
++      }
++      int speed = stream_overlay_mouse_speed_percent();
++      if (speed != previous_percent) {
+         x_remainder = y_remainder = 0;
+-        previous_percent = percent;
++        previous_percent = speed;
++      }
++      if (mouse_controls.pointer == MOUSE_DPAD) {
++        if (!pad->dpad_since)
++          pad->dpad_since = now;
++        int step = now - pad->dpad_since < 280 ? 2 : 6;
++        if (x && y)
++          speed = speed * 71 / 100;
++        x *= step;
++        y *= step;
+       }
+       if (now >= next_tick) {
+-        x = scaled_mouse_step(x, percent, &x_remainder);
+-        y = scaled_mouse_step(y, percent, &y_remainder);
++        x = scaled_mouse_step(x, speed, &x_remainder);
++        y = scaled_mouse_step(y, speed, &y_remainder);
+         if (x || y)
+           LiSendMouseMoveEvent(x, y);
+         next_tick = now + MOUSE_STEP_MS;
+@@ -848,11 +927,13 @@ static void reader_event(const struct controller_input *event, void *context) {
+     neutralize_gamepad(pad);
+     wake = true;
+   } else if (!reader_quit) {
++    bool was_moving = mouse_pointer_is_moving(pad);
+     if (event->axis)
+       controller_axis(pad, event->control, event->value);
+     else
+       reader_quit = controller_button(pad, event->control, event->value != 0, event, 0);
+-    wake = reader_quit || (!event->axis && stream_overlay_needs_redraw());
++    wake = reader_quit || (!event->axis && stream_overlay_needs_redraw()) ||
++           was_moving != mouse_pointer_is_moving(pad);
+   }
+   sdlinput_unlock();
+   if (wake) {

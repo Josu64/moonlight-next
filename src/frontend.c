@@ -4,6 +4,7 @@
 #include "apostrophe_widgets.h"
 
 #include "frontend-hosts.h"
+#include "mouse-controls.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -740,8 +741,91 @@ static int bitrate_option(unsigned int bitrate)
     return CUSTOM_BITRATE;
 }
 
+static bool save_mouse_controls(const struct mouse_controls *controls)
+{
+    const char *path = getenv("MOONLIGHT_MOUSE_CONTROLS_FILE");
+    if (!path || !*path)
+        return false;
+
+    char temporary[PATH_MAX];
+    int length = snprintf(temporary, sizeof(temporary), "%s.XXXXXX", path);
+    if (length < 0 || (size_t)length >= sizeof(temporary))
+        return false;
+    int fd = mkstemp(temporary);
+    if (fd < 0)
+        return false;
+
+    FILE *output = fdopen(fd, "w");
+    if (output) {
+        bool written = fprintf(output, "v1\t%u\t%u\t%u\n", (unsigned)controls->pointer,
+                               (unsigned)controls->click_buttons, (unsigned)controls->swap_clicks) > 0 &&
+                       fflush(output) == 0 && fsync(fd) == 0;
+        if (fclose(output) == 0 && written && rename(temporary, path) == 0)
+            return true;
+    } else {
+        close(fd);
+    }
+    unlink(temporary);
+    return false;
+}
+
+static void edit_mouse_controls(struct mouse_controls *saved, bool preview)
+{
+    ap_option pointer[] = {
+        [MOUSE_RIGHT_STICK] = { .label = "Right stick" },
+        [MOUSE_LEFT_STICK] = { .label = "Left stick" },
+        [MOUSE_DPAD] = { .label = "D-pad" },
+    };
+    ap_option clicks[] = {
+        [MOUSE_SHOULDERS] = { .label = "R1 / R2" },
+        [MOUSE_FACE_BUTTONS] = { .label = "Y / X" },
+    };
+    ap_option swap[] = { { .label = "Off" }, { .label = "On" } };
+    enum { POINTER, CLICKS, SWAP, RESTORE };
+    ap_options_item items[] = {
+        [POINTER] = { .label = "Pointer", .type = AP_OPT_STANDARD, .options = pointer,
+                      .option_count = SDL_arraysize(pointer), .selected_option = saved->pointer },
+        [CLICKS] = { .label = "Click buttons", .type = AP_OPT_STANDARD, .options = clicks,
+                     .option_count = SDL_arraysize(clicks), .selected_option = saved->click_buttons },
+        [SWAP] = { .label = "Swap left/right click", .type = AP_OPT_STANDARD, .options = swap,
+                   .option_count = SDL_arraysize(swap), .selected_option = saved->swap_clicks },
+        [RESTORE] = { .label = "Restore defaults", .type = AP_OPT_CLICKABLE },
+    };
+    ap_footer_item footer[] = {
+        { .button = AP_BTN_B, .label = "BACK" },
+        { .button = AP_BTN_START, .label = "SAVE", .is_confirm = true },
+    };
+    ap_options_list_opts options = {
+        .title = "Mouse Mode", .items = items, .item_count = SDL_arraysize(items),
+        .footer = footer, .footer_count = SDL_arraysize(footer), .confirm_button = AP_BTN_START,
+    };
+    while (true) {
+        ap_options_list_result choice;
+        if (ap_options_list(&options, &choice) != AP_OK)
+            return;
+        if (choice.action == AP_ACTION_CONFIRMED) {
+            struct mouse_controls controls = {
+                .pointer = items[POINTER].selected_option,
+                .click_buttons = items[CLICKS].selected_option,
+                .swap_clicks = items[SWAP].selected_option != 0,
+            };
+            if (preview || save_mouse_controls(&controls))
+                *saved = controls;
+            else
+                show_message("Couldn't save Mouse Mode settings.");
+            return;
+        }
+        if (choice.action != AP_ACTION_SELECTED || choice.focused_index != RESTORE)
+            return;
+        for (int i = 0; i < RESTORE; ++i)
+            items[i].selected_option = 0;
+        options.initial_selected_index = RESTORE;
+        options.visible_start_index = choice.visible_start_index;
+    }
+}
+
 static void edit_stream_settings(const char *path, struct host_list *saved,
-                                 const struct moonlight_host *host)
+                                 const struct moonlight_host *host, struct mouse_controls *mouse)
 {
     static const char *const preset_labels[] = {"4 Mbps (Low)", "8 Mbps (Balanced)", "12 Mbps (High)"};
     struct stream_settings effective = resolve_stream_settings(&saved->defaults, host ? &host->settings : NULL);
@@ -753,7 +837,7 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
         if (stream_setting_definitions[i].choice_count > max_choices)
             max_choices = stream_setting_definitions[i].choice_count;
     ap_option choices[STREAM_SETTING_COUNT][max_choices + 1];
-    ap_options_item items[STREAM_SETTING_COUNT + 2] = {0};
+    ap_options_item items[STREAM_SETTING_COUNT + 3] = {0};
     int setting_rows[STREAM_SETTING_COUNT];
     int row_count = 0;
     int custom_row = -1;
@@ -791,6 +875,11 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
             custom_row = row_count;
             items[row_count++] = (ap_options_item){ .label = "Set custom bitrate", .type = AP_OPT_CLICKABLE };
         }
+    }
+    int mouse_row = -1;
+    if (!host) {
+        mouse_row = row_count;
+        items[row_count++] = (ap_options_item){ .label = "Mouse Mode", .type = AP_OPT_CLICKABLE };
     }
     int restore_row = row_count;
     items[row_count++] = (ap_options_item){ .label = "Restore defaults", .type = AP_OPT_CLICKABLE };
@@ -836,6 +925,10 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
 
         options.initial_selected_index = choice.focused_index;
         options.visible_start_index = choice.visible_start_index;
+        if (choice.focused_index == mouse_row) {
+            edit_mouse_controls(mouse, path == NULL);
+            continue;
+        }
         if (choice.focused_index == restore_row) {
             struct stream_settings defaults = resolve_stream_settings(
                 host ? &saved->defaults : &(struct stream_settings){0}, NULL);
@@ -1066,18 +1159,19 @@ int main(int argc, char **argv)
         exit_status = 1;
     }
     struct host_menu menu = { .saved = &saved, .path = path };
+    struct mouse_controls mouse = load_mouse_controls();
     if (!preview && exit_status == 0)
         start_host_label_discovery(&menu);
     bool customize;
     while (exit_status == 0 && (selected = select_host_menu(&menu, product_name, selected, &customize)) >= 0) {
         if (customize) {
             if (selected < saved.count)
-                edit_stream_settings(path, &saved, &saved.entries[selected]);
+                edit_stream_settings(path, &saved, &saved.entries[selected], &mouse);
         } else if (selected == saved.count) {
             int added = add_pc(path, &saved, preview);
             selected = added >= 0 ? added : saved.count;
         } else if (selected == saved.count + 1) {
-            edit_stream_settings(path, &saved, NULL);
+            edit_stream_settings(path, &saved, NULL, &mouse);
             selected = saved.count + 1;
         } else {
             struct moonlight_host host = saved.entries[selected];

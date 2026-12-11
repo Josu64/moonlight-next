@@ -150,6 +150,10 @@ With Vibepollo back online, the tester confirmed that **M** opened the stream me
 
 The USB ADB update installed the same frontend and engine as **Moonlight Next 0.3.4**. The regular Pak's app-list check returned four apps. A Desktop stream launched through **Tools → Moonlight Next** used the dedicated evdev reader and FFmpeg after a 768 × 432, 60 FPS, 8 Mbps request. The host confirmed the session ended, and USB ADB showed both Moonlight processes had exited and NextUI was running again. The saved hosts, settings, pairing files, and mouse speed matched before the update and after the smoke test.
 
+### Mouse Mode controls
+
+On December 11, 2026, an ARM64 fixture ran on the RG34XX-SP with NextUI `NextUI-20261013-0` (`39a06de`) and Linux `4.9.170). The fixture injected SDL-path and dedicated-reader input into the Moonlight Embedded `33142e5` controller handlers and captured their outgoing mouse and gamepad events. Both paths passed for D-pad movement and acceleration, left and right stick selection, each click pair with and without swapping, **M + R1**, the selected stick shortcut, and drag release when the stream menu opens. A macOS frontend fixture confirmed the global submenu saves a separate file, **B** discards a draft, and restoring defaults or loading an invalid file uses the original controls. Physical streaming checks and testing other H700 models are pending.
+
 ## NextUI paths
 
 - ADB sees `/mnt/SDCARD` as a symlink to `/mnt/sdcard`, mounted from this unit's firmware data partition. The streaming Pak installs at `/mnt/SDCARD/Tools/h700/Moonlight Next.pak`. `Moonlight.pak` is the Phase 1 smoke test.

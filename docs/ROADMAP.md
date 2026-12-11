@@ -73,6 +73,8 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Verify the repaired name in the main menu and connection screen through **Tools → Moonlight Test** on the RG34XX-SP. [Handheld results](HARDWARE.md#saved-pc-name-recovery)
 - [x] Share the loading layout across connection screens and reserve **M** for NextUI in the frontend. Verify retry, cancellation, and input filtering with the H700 fixture. [Fixture results](HARDWARE.md#connection-screen-and-menu-controls)
 - [x] Verify the loading screen, brightness chord, and stream shortcuts through **Tools → Moonlight Test** on the RG34XX-SP. [Handheld results](HARDWARE.md#connection-screen-and-menu-controls)
+- [x] Add global pointer and click choices for Mouse Mode. Verify routing in ARM64 SDL and dedicated-reader fixtures. [Fixture results](HARDWARE.md#mouse-mode-controls)
+- [ ] Exercise Mouse Mode through **Tools → Moonlight Test** on the RG34XX-SP and gather reports from one-stick and stickless H700 models.
 
 ## Phase 6 packaging and reliability
 

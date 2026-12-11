@@ -54,6 +54,8 @@ The launcher sets `MOONLIGHT_HOSTS` to `$USERDATA_PATH/Moonlight/hosts.tsv`. The
 
 The in-stream **Mouse Speed** preference lives in `$USERDATA_PATH/Moonlight/mouse-speed` and applies to every PC. The engine loads it at stream startup and defaults to **Medium** if the file is missing or invalid. It replaces the preference atomically after a menu change, outside the controller input lock. Both controller input paths use the same pointer scaling. [Stream overlay](../baseline/stream-overlay.c) · [Engine integration](../baseline/controller-reader.patch)
 
+**Settings → Mouse Mode** stores pointer source, click pair, and click swapping in `$USERDATA_PATH/Moonlight/mouse-controls`. The frontend saves that file atomically, and the engine reads it at stream startup. A missing or invalid file uses the default right stick and R1/R2 mapping. Both input readers use the same mouse controls before gameplay button remapping. The stream menu and mode changes use the existing controller neutralization path to release held clicks and wait for fresh input. [Mouse controls](../baseline/mouse-controls.h) · [Input routing](../baseline/mouse-controls.patch)
+
 A current file has an `@settings-v1` row for global values and an `overrides-v1` field on each saved PC row. Tab-separated `key=value` fields hold the explicit values. A missing field inherits from the next level. A bare marker represents an empty set of saved values. Bitrate is stored in kbps and the other settings use numeric choice indices. Older versions reject files with settings keys introduced after that version. This example sets a global bitrate of 12 Mbps, a 4 Mbps override for one PC, and full inheritance for the other PC.
 
 ```tsv
