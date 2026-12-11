@@ -1,6 +1,6 @@
 {
   "name": "Moonlight Next",
-  "version": "v0.3.4",
+  "version": "v0.3.5",
   "type": "TOOL",
   "description": "Find PCs, pair, and stream apps",
   "author": "Josu64",
@@ -9,6 +9,6 @@
   "platforms": ["h700"],
   "launch": "launch.sh",
   "changelog": {
-    "v0.3.4": "Uses a shared loading screen for PC connections and lets NextUI handle the M button in menus."
+    "v0.3.5": "Adds D-pad and stick pointer controls, configurable mouse clicks, and an M + R1 Mouse Mode shortcut. Also unifies connection screens and restores saved PC names from discovery."
   }
 }
