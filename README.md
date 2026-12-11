@@ -1,6 +1,6 @@
 # Moonlight Next
 
-Moonlight Next is a native Moonlight-compatible game-streaming Pak for NextUI on Anbernic H700 handhelds. The current build is **0.3.2**. Development and live streaming tests have focused on the **RG34XX-SP** with **Vibepollo on Windows**.
+Moonlight Next is a native Moonlight-compatible game-streaming Pak for NextUI on Anbernic H700 handhelds. Development and live streaming tests have focused on the **RG34XX-SP** with **Vibepollo on Windows**. [Download Moonlight Next 0.3.5](https://github.com/Josu64/moonlight-next/releases/tag/v0.3.5)
 
 The default stream requests **720 × 480 at 60 FPS**, H.264, and 8 Mbps. The install archive uses FFmpeg. A development install with the local Cedar runtime can use hardware decoding at 720 × 480 and 60 FPS, with FFmpeg fallback. [Hardware and testing notes](docs/HARDWARE.md) · [Build and deployment](docs/BUILD.md)
 
@@ -24,15 +24,28 @@ Tap **M** to open or close the menu over live video. Press **A** to select and *
 | **M + L1** | Opens the keyboard composer. |
 | **M + L2** | Opens the Windows app switcher (Alt+Tab). Keep holding **M**, tap **L2** to cycle through windows, then release **M** to select. |
 | **M + Volume Up/Down** | Adjusts handheld brightness and shows the NextUI indicator over the stream. |
-| **M + R3** | Toggles Mouse Mode. Press the right stick for **R3**. In Mouse Mode, the right stick moves the pointer, **R1** left-clicks, and **R2** right-clicks. |
+| **M + R1** | Toggles [Mouse Mode](#mouse-mode) with any pointer setting. |
+| **M + L3** or **M + R3** | Toggles Mouse Mode if the matching stick is selected for the pointer. |
 
 The menu also has **Mouse Speed**, a **Keyboard** that drafts text and shortcuts together, and **Stream Stats**, which shows received FPS, presented FPS, and network round-trip time. Choose **End Session** or press **L1 + R1 + Select + Start** to disconnect and ask the PC to end the session. [In-stream menu details](docs/UI.md#in-stream-menu)
 
 On the RG34XX-SP, close the lid or briefly press **Power** to suspend during a stream. **Session on sleep** controls what happens on wake. **Resume** reopens the same session if it’s still active. **End** closes the session before sleep and goes straight back to Apps on wake. [Sleep behavior](docs/UI.md#lid-close-during-streaming)
 
+## Mouse Mode
+
+Open **Settings → Mouse Mode** to choose the controls for all PCs.
+
+| Setting | Choices |
+| --- | --- |
+| **Pointer** | **Right stick** (default), **Left stick**, or **D-pad**. Tap the D-pad for small movements or hold a direction to move faster. |
+| **Click buttons** | **R1 / R2** (default) or the physical **Y / X** buttons. The first button left-clicks and the second right-clicks. |
+| **Swap left/right click** | Reverses the selected click pair. Off by default. |
+
+For a handheld without sticks, choose **D-pad** and **Y / X**, then hold **M** and tap **R1** during a stream to toggle Mouse Mode. Adjust pointer speed with **Mouse Speed** in the stream menu. [Mouse Mode details](docs/UI.md#mouse-mode-settings)
+
 ## Streaming settings
 
-Open **Settings** from the main menu to set defaults for all PCs. Highlight a saved PC and press **X** to customize it. Select **Default** for any per-PC setting that should follow the global value. Press **Start** to save or **B** to cancel.
+Open **Settings** from the main menu to set defaults for all PCs. Highlight a saved PC and press **X** to customize it. Select **Default** for any per-PC setting that should follow the global value. Press **Start** from Settings or any submenu to save all pending changes and return to PC selection. Press **B** to go back from a submenu or to discard the draft from the top-level settings screen.
 
 Choose **720 × 480**, **640 × 480**, **768 × 432**, or **1280 × 720**, with **Stretch**, **Fit Width**, or **Fit Height** scaling. You can also tune bitrate, VSync, the decoder, the audio playback period, and input timing. The experimental **Dedicated controller reader** is off by default and appears on the RG34XX-SP. [Streaming settings reference](docs/UI.md#streaming-settings) · [Enable the reader setting on other H700 models](docs/BUILD.md#test-the-dedicated-reader-on-other-h700-models)
 
