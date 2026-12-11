@@ -148,7 +148,7 @@ With Vibepollo offline, the tester opened **Tools → Moonlight Test** and confi
 
 With Vibepollo back online, the tester confirmed that **M** opened the stream menu and **M + L1** opened the keyboard in a Desktop stream launched from **Tools → Moonlight Test**. The log showed the SDL controller reader and Cedar H.264 decoding after a 720 × 480, 60 FPS, 8 Mbps request. The host confirmed that the session ended, and USB ADB confirmed both Moonlight processes exited.
 
-The USB ADB update installed the same frontend and engine as **Moonlight Next 0.3.4**. The regular Pak's app-list check returned four apps, and its saved hosts, settings, and pairing files matched before and after the update. A stream through the normal Tools launch is pending.
+The USB ADB update installed the same frontend and engine as **Moonlight Next 0.3.4**. The regular Pak's app-list check returned four apps. A Desktop stream launched through **Tools → Moonlight Next** used the dedicated evdev reader and FFmpeg after a 768 × 432, 60 FPS, 8 Mbps request. The host confirmed the session ended, and USB ADB showed both Moonlight processes had exited and NextUI was running again. The saved hosts, settings, pairing files, and mouse speed matched before the update and after the smoke test.
 
 ## NextUI paths
 
