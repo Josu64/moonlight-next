@@ -72,7 +72,7 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Repair legacy and address-only PC labels from discovery. Verify recovery with live mDNS and persistence with simulated offline discovery on the RG34XX-SP. [USB ADB results](HARDWARE.md#saved-pc-name-recovery)
 - [x] Verify the repaired name in the main menu and connection screen through **Tools → Moonlight Test** on the RG34XX-SP. [Handheld results](HARDWARE.md#saved-pc-name-recovery)
 - [x] Share the loading layout across connection screens and reserve **M** for NextUI in the frontend. Verify retry, cancellation, and input filtering with the H700 fixture. [Fixture results](HARDWARE.md#connection-screen-and-menu-controls)
-- [ ] Verify the loading screen, brightness chord, and stream shortcuts through **Tools → Moonlight Test** on the RG34XX-SP.
+- [x] Verify the loading screen, brightness chord, and stream shortcuts through **Tools → Moonlight Test** on the RG34XX-SP. [Handheld results](HARDWARE.md#connection-screen-and-menu-controls)
 
 ## Phase 6 packaging and reliability
 

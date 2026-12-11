@@ -144,7 +144,11 @@ The USB ADB update installed the same frontend as **Moonlight Next 0.3.3**. The 
 
 On December 11, 2026, a USB ADB check on the RG34XX-SP with NextUI `NextUI-20261013-0` (`39a06de`) and Linux `4.9.170` ran an ARM64 fixture against Apostrophe `5ed3f74` plus the frontend controls patch. With the dummy video driver and a mock engine, the connection and retry text matched the shared loading widget in pixel readback. A retry opened Apps, and **B** canceled a waiting connection. Injected menu events from the keyboard, SDL controller, joystick, and H700 raw button mapping stayed out of the frontend input queue. Injected **A** and **B** still reached it. The staged Moonlight Test engine matched the installed Moonlight Next 0.3.3 engine byte for byte.
 
-With Vibepollo offline, the tester opened **Tools → Moonlight Test** and confirmed the generic loading screen, **B · Back**, and the brightness chord in the menu. USB ADB sampled the versioned NextUI settings segment every 250 ms and observed brightness change in both directions and return to its starting level. The live stream shortcuts are pending.
+With Vibepollo offline, the tester opened **Tools → Moonlight Test** and confirmed the generic loading screen, **B · Back**, and the brightness chord in the menu. USB ADB sampled the versioned NextUI settings segment every 250 ms and observed brightness change in both directions and return to its starting level.
+
+With Vibepollo back online, the tester confirmed that **M** opened the stream menu and **M + L1** opened the keyboard in a Desktop stream launched from **Tools → Moonlight Test**. The log showed the SDL controller reader and Cedar H.264 decoding after a 720 × 480, 60 FPS, 8 Mbps request. The host confirmed that the session ended, and USB ADB confirmed both Moonlight processes exited.
+
+The USB ADB update installed the same frontend and engine as **Moonlight Next 0.3.4**. The regular Pak's app-list check returned four apps, and its saved hosts, settings, and pairing files matched before and after the update. A stream through the normal Tools launch is pending.
 
 ## NextUI paths
 
