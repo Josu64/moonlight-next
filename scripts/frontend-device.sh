@@ -78,7 +78,7 @@ trap 'exit 143' TERM HUP
 source_pak="$local_stage/pak"
 mkdir -p "$source_pak/bin"
 install -m 755 "$root/phase5/launch.sh" "$root/phase5/engine.sh" "$source_pak/"
-cp "$root/pak.json" "$source_pak/"
+cp "$root/pak.json" "$root/LICENSE" "$root/baseline/NOTICE.md" "$source_pak/"
 if [ "$action" = test-deploy ]; then
     python3 -c '
 import json
@@ -111,15 +111,26 @@ fi
 if [ "$action" = package ]; then
     filename=$(python3 -c '
 import json
+from pathlib import Path
 import re
 import sys
-with open(sys.argv[1]) as metadata:
-    pak = json.load(metadata)
-if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", pak["version"]):
+
+metadata = Path(sys.argv[1])
+pak = json.loads(metadata.read_text(encoding="utf-8"))
+version = pak["version"]
+if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version):
     sys.exit("Invalid Pak version")
 filename = pak["release_filename"]
 if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.zip", filename):
     sys.exit("Invalid Pak release filename")
+repo_url = pak["repo_url"].rstrip("/")
+release_url = f"{repo_url}/releases/tag/{version}"
+source_archive = f"Moonlight-Next-{version[1:]}-source.tar.gz"
+metadata.with_name("SOURCE.txt").write_text(
+    f"Moonlight Next {version} corresponding source\n\n"
+    f"Download {source_archive} from {release_url}\n",
+    encoding="utf-8",
+)
 print(filename)
 ' "$source_pak/pak.json")
     cp "$runtime/build-packages.txt" "$source_pak/licenses/build-packages.txt"

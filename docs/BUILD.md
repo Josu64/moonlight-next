@@ -280,6 +280,8 @@ adb shell 'rm -f /mnt/SDCARD/.userdata/h700/Moonlight/enable-experimental-contro
 
 The archive contains the two ARM64 executables, their bundled shared libraries, the controller database, and license notices. It uses FFmpeg on a clean installation. Local Cedar libraries, installed firmware files, paired hosts, pairing keys, and diagnostics are omitted. Copy the Pak directory as a unit so its executable files and matching libraries stay together.
 
+`SOURCE.txt` points to the matching GitHub release. Attach the corresponding source archive named there alongside the Pak ZIP.
+
 Versions 0.0.11 and 0.0.12 were extracted under verified handheld temporary directories and checked with fresh userdata. The frontend reported no saved PCs, and the installed loader resolved both binaries against the archive and NextUI's system libraries. The 0.0.12 archive also passed a live Desktop stream with FFmpeg. [Live archive results](BENCHMARKS.md#install-archive-streaming) · [Distribution notes](RESEARCH.md#phase-6-package-provenance)
 
 The live archive check used the extracted Pak with a temporary copy of the saved host list and the existing pairing identity. It listed all four host apps before the stream. The test entry and its log were archived after the clean disconnect.

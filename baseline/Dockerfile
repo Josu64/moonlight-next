@@ -85,5 +85,7 @@ RUN cd /moonlight && git apply /nextui/h700.patch \
         $(pkg-config --cflags --libs sdl2) -o /runtime/bin/sdl-check \
     && python3 /nextui/export-runtime.py
 
+COPY NOTICE.md /moonlight/Moonlight-Next-NOTICE.md
+
 FROM scratch
 COPY --from=build /runtime/ /

@@ -55,3 +55,7 @@ Choose **720 × 480**, **640 × 480**, **768 × 432**, or **1280 × 720**, with 
 - [Hardware verification](docs/HARDWARE.md) and [benchmarks](docs/BENCHMARKS.md)
 - [Architecture](docs/ARCHITECTURE.md) and [roadmap](docs/ROADMAP.md)
 - [Upstream projects and package notices](docs/RESEARCH.md#phase-6-package-provenance)
+
+## License
+
+Moonlight Next's own code is licensed under the GNU General Public License, version 3 or later. Bundled software retains its upstream copyright and license terms. [GPLv3 text](LICENSE) · [Upstream modifications and notices](baseline/NOTICE.md)

@@ -83,6 +83,8 @@ for name, path in {
 }.items():
     shutil.copyfile(path, licenses / name)
 
+shutil.copytree("/usr/share/common-licenses", licenses / "ubuntu-common-licenses")
+
 (runtime / "elf-report.txt").write_text("\n".join(sorted(report)) + "\n")
 with (runtime / "build-packages.txt").open("w") as manifest:
     subprocess.run(["dpkg-query", "-W"], stdout=manifest, check=True)
