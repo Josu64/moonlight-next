@@ -152,7 +152,9 @@ The USB ADB update installed the same frontend and engine as **Moonlight Next 0.
 
 ### Mouse Mode controls
 
-On December 11, 2026, an ARM64 fixture ran on the RG34XX-SP with NextUI `NextUI-20261013-0` (`39a06de`) and Linux `4.9.170). The fixture injected SDL-path and dedicated-reader input into the Moonlight Embedded `33142e5` controller handlers and captured their outgoing mouse and gamepad events. Both paths passed for D-pad movement and acceleration, left and right stick selection, each click pair with and without swapping, **M + R1**, the selected stick shortcut, and drag release when the stream menu opens. A macOS frontend fixture confirmed the global submenu saves a separate file, **B** discards a draft, and restoring defaults or loading an invalid file uses the original controls. Physical streaming checks and testing other H700 models are pending.
+On December 11, 2026, an ARM64 fixture ran on the RG34XX-SP with NextUI `NextUI-20261013-0` (`39a06de`) and Linux `4.9.170`. The fixture injected SDL-path and dedicated-reader input into the Moonlight Embedded `33142e5` controller handlers and captured their outgoing mouse and gamepad events. Both paths passed for D-pad movement and acceleration, left and right stick selection, each click pair with and without swapping, **M + R1**, the selected stick shortcut, and drag release when the stream menu opens. A macOS frontend fixture confirmed the global submenu saves a separate file, **B** discards a draft, and restoring defaults or loading an invalid file uses the original controls.
+
+In a Desktop stream launched through **Tools → Moonlight Test** with the SDL reader, the tester confirmed D-pad movement, **Y** as left click, **X** as right click, and **M + R1** toggling Mouse Mode both ways. The saved test preference and the log both showed the D-pad and Y/X layout, and the engine exited with status 0 after the host confirmed session end. A live dedicated-reader pass and physical tests on other H700 models are pending.
 
 ## NextUI paths
 
