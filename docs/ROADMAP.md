@@ -69,7 +69,8 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Add global streaming defaults and per-PC overrides. A scripted macOS UI check covered custom bitrate, saving and canceling, and restoring inheritance. The H700 frontend loaded empty, legacy, inherited, and overridden data in isolation.
 - [x] Pair from the clean Moonlight Settings Test Pak and confirm the live Desktop requests for the 12 Mbps global bitrate, a 4 Mbps PC override, and a return to 12 Mbps after selecting **Default**. [Settings controls](UI.md#streaming-settings)
 - [x] Show PC names in the saved list and the address and name on the connection screen. Verify the named and address-only cases in the macOS preview and stage the candidate in Moonlight Test. [Host setup](UI.md#host-setup)
-- [ ] Verify the new PC list and connection screen through **Tools → Moonlight Test** on the RG34XX-SP.
+- [x] Repair legacy and address-only PC labels from discovery. Verify recovery with live mDNS and persistence with simulated offline discovery on the RG34XX-SP. [USB ADB results](HARDWARE.md#saved-pc-name-recovery)
+- [ ] Verify the repaired name in the main menu and connection screen through **Tools → Moonlight Test** on the RG34XX-SP.
 
 ## Phase 6 packaging and reliability
 

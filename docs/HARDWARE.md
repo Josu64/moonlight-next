@@ -132,6 +132,10 @@ On December 10, 2026, the tester verified the keyboard composer on the RG34XX-SP
 
 The **0.3.2** SDL pass used Moonlight Test `0b326c2` on the same handheld and firmware. The tester confirmed the keyboard panel looked right and that adjacent and separated repeated letters in the draft all reached the PC after **Start**. ARM64 fixtures exercised **Finish shortcut** and the physical **Y** button through both SDL and evdev, and verified that **Y** kept the selected key. [Vibepollo Windows text handling](https://github.com/Nonary/Vibepollo/blob/c286d08628ea059d013e94c65869e4260576d2d0/src/platform/windows/input.cpp#L1328-L1362)
 
+### Saved PC name recovery
+
+On December 11, 2026, a USB ADB check ran the Moonlight Test 0.3.2 candidate on the RG34XX-SP with NextUI `NextUI-20261013-0` (`39a06de`) and Linux `4.9.170`. With SDL's dummy video driver and an isolated copy of the saved settings, the frontend replaced the legacy label using live mDNS from the Moonlight Embedded `33142e5` engine. Comparing the file before and after confirmed the endpoint rows and settings were preserved. A fresh process kept the learned name when a test engine simulated failed discovery. The normal Tools launch is pending.
+
 ## NextUI paths
 
 - ADB sees `/mnt/SDCARD` as a symlink to `/mnt/sdcard`, mounted from this unit's firmware data partition. The streaming Pak installs at `/mnt/SDCARD/Tools/h700/Moonlight Next.pak`. `Moonlight.pak` is the Phase 1 smoke test.

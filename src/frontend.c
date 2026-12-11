@@ -902,16 +902,74 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
     }
 }
 
-static void update_host_footer(ap_list_opts *options, int cursor, void *userdata)
+struct host_menu {
+    struct host_list *saved;
+    const char *path;
+    FILE *discovery_output;
+    pid_t discovery_child;
+};
+
+static void start_host_label_discovery(struct host_menu *menu)
 {
-    const struct host_list *saved = userdata;
-    bool is_pc = cursor < saved->count;
+    for (int i = 0; i < menu->saved->count; ++i) {
+        if (!host_label_is_placeholder(&menu->saved->entries[i]))
+            continue;
+
+        FILE *output = tmpfile();
+        char *argv[] = { (char *)engine, "discover", NULL };
+        pid_t child;
+        if (output && fcntl(fileno(output), F_SETFD, FD_CLOEXEC) == 0 &&
+            spawn_engine_group(argv, output, &child) == 0) {
+            menu->discovery_output = output;
+            menu->discovery_child = child;
+        } else {
+            if (output)
+                fclose(output);
+            fprintf(stderr, "Could not start PC name discovery.\n");
+        }
+        return;
+    }
+}
+
+static bool poll_host_label_discovery(struct host_menu *menu)
+{
+    if (!menu->discovery_child)
+        return false;
+
+    int status;
+    pid_t finished = waitpid(menu->discovery_child, &status, WNOHANG);
+    if (finished == 0 || (finished < 0 && errno == EINTR)) {
+        ap_request_frame_in(100);
+        return false;
+    }
+
+    FILE *output = menu->discovery_output;
+    menu->discovery_child = 0;
+    menu->discovery_output = NULL;
+    struct host_list discovered = {0};
+    int updated = 0;
+    if (finished > 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0 &&
+        fseek(output, 0, SEEK_SET) == 0 && read_discovery(output, &discovered) == 0)
+        updated = refresh_host_labels(menu->path, menu->saved, &discovered);
+    if (updated < 0)
+        fprintf(stderr, "Could not save discovered PC names.\n");
+    fclose(output);
+    return updated > 0;
+}
+
+static void update_host_menu(ap_list_opts *options, int cursor, void *userdata)
+{
+    struct host_menu *menu = userdata;
+    if (poll_host_label_discovery(menu))
+        options->labels_changed = true;
+    bool is_pc = cursor < menu->saved->count;
     options->footer_count = is_pc ? 3 : 2;
     options->secondary_action_button = is_pc ? AP_BTN_X : AP_BTN_NONE;
 }
 
-static int select_host_menu(struct host_list *saved, const char *product_name, int selected, bool *customize)
+static int select_host_menu(struct host_menu *menu, const char *product_name, int selected, bool *customize)
 {
+    const struct host_list *saved = menu->saved;
     ap_list_item items[HOST_LIMIT + 2] = {0};
     for (int i = 0; i < saved->count; ++i)
         items[i].label = saved->entries[i].label;
@@ -926,10 +984,10 @@ static int select_host_menu(struct host_list *saved, const char *product_name, i
     ap_list_opts options = ap_list_default_opts(product_name, items, saved->count + 2);
     options.status_bar = &status;
     options.footer = footer;
-    options.footer_update = update_host_footer;
-    options.footer_update_userdata = saved;
+    options.footer_update = update_host_menu;
+    options.footer_update_userdata = menu;
     options.initial_index = selected;
-    update_host_footer(&options, selected, saved);
+    update_host_menu(&options, selected, menu);
 
     // Apostrophe uses its extra-large font for list titles.
     options.item_font = ap_get_font(AP_FONT_LARGE);
@@ -1039,8 +1097,11 @@ int main(int argc, char **argv)
         show_message("Couldn't load the saved PCs.");
         exit_status = 1;
     }
+    struct host_menu menu = { .saved = &saved, .path = path };
+    if (!preview && exit_status == 0)
+        start_host_label_discovery(&menu);
     bool customize;
-    while (exit_status == 0 && (selected = select_host_menu(&saved, product_name, selected, &customize)) >= 0) {
+    while (exit_status == 0 && (selected = select_host_menu(&menu, product_name, selected, &customize)) >= 0) {
         if (customize) {
             if (selected < saved.count)
                 edit_stream_settings(path, &saved, &saved.entries[selected]);
@@ -1056,6 +1117,11 @@ int main(int argc, char **argv)
             if (show_apps(&config, &host, preview) < 0)
                 exit_status = 1;
         }
+    }
+    if (menu.discovery_child) {
+        kill(-menu.discovery_child, SIGKILL);
+        wait_for_child(menu.discovery_child);
+        fclose(menu.discovery_output);
     }
     ap_quit();
     return exit_status;

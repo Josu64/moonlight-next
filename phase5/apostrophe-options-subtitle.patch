@@ -1,8 +1,14 @@
 diff --git a/include/apostrophe_widgets.h b/include/apostrophe_widgets.h
-index cb1dd4b..516d35f 100644
+index cb1dd4b..aa80b58 100644
 --- a/include/apostrophe_widgets.h
 +++ b/include/apostrophe_widgets.h
-@@ -138,6 +138,7 @@ typedef struct {
+@@ -99,4 +99,5 @@ struct ap_list_opts {
+     TTF_Font        *item_font;          /* Override list item text (default: AP_FONT_LARGE) */
+     ap_list_footer_update_fn footer_update; /* Optional live footer updater */
+     void            *footer_update_userdata;
++    bool             labels_changed;    /* Set when the caller updates labels in place */
+ };
+@@ -138,6 +139,7 @@ typedef struct {
      ap_option     *options;        /* Array of available options */
      int            option_count;
      int            selected_option;/* Currently selected option index */
@@ -10,7 +16,7 @@ index cb1dd4b..516d35f 100644
  } ap_options_item;
 
  typedef struct {
-@@ -167,6 +168,9 @@ typedef struct {
+@@ -167,6 +169,9 @@ typedef struct {
      int              visible_start_index;
  } ap_options_list_result;
 
@@ -20,7 +26,21 @@ index cb1dd4b..516d35f 100644
  int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result);
 
  /* ═══════════════════════════════════════════════════════════════════════════
-@@ -1046,6 +1050,30 @@ static inline void ap__options_finish_changed(ap_options_list_result *result,
+@@ -800,6 +805,13 @@ int ap_list(ap_list_opts *opts, ap_list_result *result) {
+         if (opts->footer_update) {
+             opts->footer_update(opts, cursor, opts->footer_update_userdata);
+         }
++        if (opts->labels_changed) {
++            if (item_alpha)
++                ap__build_alpha_index(opts->items, opts->item_count,
++                                     alpha_starts, &alpha_count, item_alpha);
++            ap_text_scroll_reset(&sel_scroll);
++            opts->labels_changed = false;
++        }
+
+         /* Compute target pill geometry for current cursor */
+         int pill_target_y = content_y + (cursor - scroll_top) * (pill_h + item_gap);
+@@ -1046,6 +1058,30 @@ static inline void ap__options_finish_changed(ap_options_list_result *result,
      *running = false;
  }
 
@@ -51,7 +71,7 @@ index cb1dd4b..516d35f 100644
  int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result) {
      if (!opts || !result) return AP_ERROR;
      if (!opts->items || opts->item_count <= 0) return AP_ERROR;
-@@ -1068,13 +1096,24 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
+@@ -1068,13 +1104,24 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
      int pill_pad = AP_DS(AP__BUTTON_PADDING);
      int item_gap = AP_DS(2);
      int arrow_w  = AP_DS(12);
@@ -78,7 +98,7 @@ index cb1dd4b..516d35f 100644
 
      int cursor = opts->initial_selected_index;
      if (cursor < 0) cursor = 0;
-@@ -1260,7 +1299,12 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
+@@ -1260,7 +1307,12 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
              scroll_top = cursor - max_visible + 1;
 
          /* Pill animation */
@@ -92,7 +112,7 @@ index cb1dd4b..516d35f 100644
 
          if (cursor != last_cursor) {
              pill_from_y     = (float)pill_prev_target_y;
-@@ -1283,8 +1327,8 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
+@@ -1283,8 +1335,8 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
              if (t < 1.0f) ap_request_frame();
              if (pill_anim_y < (float)content_y)
                  pill_anim_y = (float)content_y;
@@ -103,7 +123,7 @@ index cb1dd4b..516d35f 100644
          }
 
          /* Render */
-@@ -1298,20 +1342,16 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
+@@ -1298,20 +1350,16 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
          }
 
          /* Draw animated pill background */
@@ -132,7 +152,7 @@ index cb1dd4b..516d35f 100644
 
              const char *label = item->label ? item->label : "";
              const char *value = "";
-@@ -1366,8 +1406,9 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
+@@ -1366,8 +1414,9 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
              {
                  ap_color label_color = is_selected ? theme->highlighted_text : theme->text;
                  ap_color value_color = is_selected ? theme->highlighted_text : theme->hint;
@@ -144,7 +164,7 @@ index cb1dd4b..516d35f 100644
                  int content_right = margin + available_w - pill_pad;
                  int max_value_w = inner_w - max_label_w - gap_w - right_decor_w;
                  int draw_value_w = (value_w <= max_value_w) ? value_w
-@@ -1379,6 +1420,9 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
+@@ -1379,6 +1428,9 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
                      label_y,
                      label_color,
                      max_label_w);
@@ -154,7 +174,7 @@ index cb1dd4b..516d35f 100644
 
                  if (show_standard_arrows) {
                      int right_arrow_x = content_right - arrow_w;
-@@ -1410,6 +1454,7 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
+@@ -1410,6 +1462,7 @@ int ap_options_list(ap_options_list_opts *opts, ap_options_list_result *result)
                          max_value_w);
                  }
              }

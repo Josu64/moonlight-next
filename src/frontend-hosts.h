@@ -87,8 +87,11 @@ int find_host(const struct host_list *list, const struct moonlight_host *host);
 int read_host_entries(FILE *input, struct host_list *list);
 /* Returns 1 when the file does not exist. */
 int load_host_list(const char *path, struct host_list *list);
-/* Adds or selects the endpoint and returns its index in the refreshed list. */
+bool host_label_is_placeholder(const struct moonlight_host *host);
+/* Adds or selects the endpoint, upgrading a placeholder label when possible. */
 int save_host(const char *path, struct host_list *list, const struct moonlight_host *host);
+/* Returns 1 when labels in the open list changed, 0 on no change, or -1 on error. */
+int refresh_host_labels(const char *path, struct host_list *list, const struct host_list *discovered);
 /* A null host updates the global defaults. */
 /* Bits in edited_fields select settings to update or clear. */
 int save_stream_settings(const char *path, struct host_list *list,

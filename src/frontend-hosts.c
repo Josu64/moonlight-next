@@ -125,15 +125,49 @@ int find_host(const struct host_list *list, const struct moonlight_host *host)
     return -1;
 }
 
-static int add_host_entry(struct host_list *list, const struct moonlight_host *host)
+bool host_label_is_placeholder(const struct moonlight_host *host)
+{
+    // Legacy installs could supply "Windows PC". Long address fallbacks are truncated.
+    return !host->label[0] || strcasecmp(host->label, "Windows PC") == 0 ||
+           strncasecmp(host->label, host->address, sizeof(host->label) - 1) == 0;
+}
+
+static bool upgrade_host_label(struct moonlight_host *saved, const struct moonlight_host *discovered)
+{
+    if (!host_label_is_placeholder(saved) || host_label_is_placeholder(discovered))
+        return false;
+    strcpy(saved->label, discovered->label);
+    return true;
+}
+
+static bool merge_host_labels(struct host_list *list, const struct host_list *discovered)
+{
+    bool changed = false;
+    for (int i = 0; i < list->count; ++i) {
+        struct moonlight_host *saved = &list->entries[i];
+        if (!host_label_is_placeholder(saved))
+            continue;
+        int index = find_host(discovered, saved);
+        if (index >= 0 && upgrade_host_label(saved, &discovered->entries[index]))
+            changed = true;
+    }
+    return changed;
+}
+
+static int add_host_entry(struct host_list *list, const struct moonlight_host *host, bool *changed)
 {
     int index = find_host(list, host);
-    if (index >= 0)
+    if (index >= 0) {
+        if (changed)
+            *changed = upgrade_host_label(&list->entries[index], host);
         return index;
+    }
     if (list->count == HOST_LIMIT)
         return -1;
     index = list->count++;
     list->entries[index] = *host;
+    if (changed)
+        *changed = true;
     return index;
 }
 
@@ -213,7 +247,7 @@ static bool read_host_entry(char *address, char *fields, struct host_list *list)
             return false;
         }
     }
-    return add_host_entry(list, &host) >= 0;
+    return add_host_entry(list, &host, NULL) >= 0;
 }
 
 int read_host_entries(FILE *input, struct host_list *list)
@@ -306,11 +340,11 @@ static int write_host_list(const char *path, const struct host_list *list)
 }
 
 static int update_host_list(struct host_list *list, const struct moonlight_host *host,
-                            const struct stream_settings *settings, unsigned int edited_fields)
+                            const struct stream_settings *settings, unsigned int edited_fields,
+                            bool *changed)
 {
     if (!settings)
-        return add_host_entry(list, host);
-
+        return add_host_entry(list, host, changed);
     int index = host ? find_host(list, host) : 0;
     if (index < 0)
         return index;
@@ -322,16 +356,12 @@ static int update_host_list(struct host_list *list, const struct moonlight_host 
             saved->values[i] = settings->values[i];
         }
     }
+    *changed = true;
     return index;
 }
 
-static int persist_host_list(const char *path, struct host_list *list,
-                             const struct moonlight_host *host, const struct stream_settings *settings,
-                             unsigned int edited_fields)
+static int lock_host_list(const char *path, struct host_list *current)
 {
-    if (!path)
-        return update_host_list(list, host, settings, edited_fields);
-
     char *lock_path;
     if (asprintf(&lock_path, "%s.lock", path) < 0)
         return -1;
@@ -340,21 +370,52 @@ static int persist_host_list(const char *path, struct host_list *list,
     if (lock_fd < 0)
         return -1;
 
-    int index = -1;
-    if (flock(lock_fd, LOCK_EX) == 0) {
-        struct host_list current = *list;
-        if (load_host_list(path, &current) >= 0) {
-            int previous_count = current.count;
-            index = update_host_list(&current, host, settings, edited_fields);
-            if (index >= 0 && (settings || current.count != previous_count) &&
-                write_host_list(path, &current) < 0)
-                index = -1;
-            if (index >= 0)
-                *list = current;
-        }
+    if (flock(lock_fd, LOCK_EX) < 0 || load_host_list(path, current) < 0) {
+        close(lock_fd);
+        return -1;
     }
+    return lock_fd;
+}
+
+static int persist_host_list(const char *path, struct host_list *list,
+                             const struct moonlight_host *host, const struct stream_settings *settings,
+                             unsigned int edited_fields)
+{
+    bool changed = false;
+    if (!path)
+        return update_host_list(list, host, settings, edited_fields, &changed);
+
+    struct host_list current = *list;
+    int lock_fd = lock_host_list(path, &current);
+    if (lock_fd < 0)
+        return -1;
+    int index = update_host_list(&current, host, settings, edited_fields, &changed);
+    if (index >= 0 && changed && write_host_list(path, &current) < 0)
+        index = -1;
+    if (index >= 0)
+        *list = current;
     close(lock_fd);
     return index;
+}
+
+int refresh_host_labels(const char *path, struct host_list *list, const struct host_list *discovered)
+{
+    if (discovered->count == 0)
+        return 0;
+
+    struct host_list current = {0};
+    int lock_fd = lock_host_list(path, &current);
+    if (lock_fd < 0)
+        return -1;
+    int result = 0;
+    if (merge_host_labels(&current, discovered))
+        result = write_host_list(path, &current);
+    if (result == 0) {
+        // Keep the open menu's rows and indices stable.
+        result = merge_host_labels(list, &current);
+    }
+    close(lock_fd);
+    return result;
 }
 
 int save_host(const char *path, struct host_list *list, const struct moonlight_host *host)
