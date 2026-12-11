@@ -18,6 +18,7 @@ trap 'rm -rf "$stage"' EXIT
 git -C "$source" archive -o "$stage/apostrophe.tar" "$revision" include LICENSE
 tar -xf "$stage/apostrophe.tar" -C "$stage"
 patch -d "$stage" -p1 -F 0 -s < "$root/phase5/apostrophe-options-subtitle.patch"
+patch -d "$stage" -p1 -F 0 -s < "$root/phase5/apostrophe-frontend-controls.patch"
 cp "$root/src/frontend.c" "$root/src/frontend-hosts.c" "$root/src/frontend-hosts.h" "$stage/"
 
 if [ "$1" = mac ]; then

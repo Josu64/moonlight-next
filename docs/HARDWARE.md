@@ -140,6 +140,10 @@ The tester then opened **Tools → Moonlight Test** with a seeded **Windows PC**
 
 The USB ADB update installed the same frontend as **Moonlight Next 0.3.3**. The regular Pak found four apps, and the normal Tools launch repaired the PC name. The endpoint, settings, pairing files, and mouse speed matched before the update and after the repair. The tester confirmed the Desktop picture, and the engine log showed FFmpeg decoding at 768 × 432 after a 60 FPS, 8 Mbps request. The host confirmed that the session ended, and USB ADB showed Moonlight had exited and NextUI's presenter was running again.
 
+### Connection screen and menu controls
+
+On December 11, 2026, a USB ADB check on the RG34XX-SP with NextUI `NextUI-20261013-0` (`39a06de`) and Linux `4.9.170` ran an ARM64 fixture against Apostrophe `5ed3f74` plus the frontend controls patch. With the dummy video driver and a mock engine, the connection and retry text matched the shared loading widget in pixel readback. A retry opened Apps, and **B** canceled a waiting connection. Injected menu events from the keyboard, SDL controller, joystick, and H700 raw button mapping stayed out of the frontend input queue. Injected **A** and **B** still reached it. The staged Moonlight Test engine matched the installed Moonlight Next 0.3.3 engine byte for byte. The physical brightness and stream shortcut checks are pending.
+
 ## NextUI paths
 
 - ADB sees `/mnt/SDCARD` as a symlink to `/mnt/sdcard`, mounted from this unit's firmware data partition. The streaming Pak installs at `/mnt/SDCARD/Tools/h700/Moonlight Next.pak`. `Moonlight.pak` is the Phase 1 smoke test.

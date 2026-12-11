@@ -343,7 +343,6 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
     options.status_bar = &status;
     options.footer = footer;
     options.footer_count = SDL_arraysize(footer);
-    options.help_text = "Tap M during a stream for controls or to end the session.";
     bool resume = false;
     while (true) {
         if (!resume) {
@@ -562,42 +561,6 @@ static bool pair_saved_pc(struct moonlight_host *host)
     return result == AP_OK;
 }
 
-static void draw_pc_connection(const struct moonlight_host *host, const char *status)
-{
-    const int margin = AP_S(40);
-    const int screen_width = ap_get_screen_width();
-    const int width = screen_width - 2 * margin;
-    const int center = ap_get_screen_height() / 2;
-    ap_theme *theme = ap_get_theme();
-    ap_footer_item footer = { .button = AP_BTN_B, .label = "BACK" };
-
-    ap_draw_background();
-    TTF_Font *title_font = ap_get_font(AP_FONT_LARGE);
-    int title_width = ap_measure_text_ellipsized(title_font, host->address, width);
-    int title_y = center - AP_S(65);
-    ap_draw_text_ellipsized(title_font, host->address, (screen_width - title_width) / 2,
-                            title_y, theme->text, width);
-    int title_bottom = title_y + TTF_FontHeight(title_font);
-    if (strcmp(host->address, host->label) != 0) {
-        ap_draw_subtitle(host->label, margin, title_bottom, width, true, false);
-        title_bottom += ap_subtitle_height();
-    }
-    int status_y = title_bottom + AP_S(24);
-    int status_height = ap_draw_text_wrapped(ap_get_font(AP_FONT_MEDIUM), status, margin,
-                                             status_y, width, theme->hint, AP_ALIGN_CENTER);
-    int active_dot = (SDL_GetTicks() / 200) % 3;
-    ap_color inactive_dot = theme->text;
-    inactive_dot.a /= 3;
-    for (int dot = 0; dot < 3; ++dot) {
-        int x = screen_width / 2 + (dot - 1) * AP_S(18);
-        ap_draw_circle(x, status_y + status_height + AP_S(26), AP_S(6),
-                       dot == active_dot ? theme->text : inactive_dot);
-    }
-    ap_draw_footer(&footer, 1);
-    ap_request_frame_in(100);
-    ap_present();
-}
-
 static bool connect_to_pc(struct app_catalog *catalog, const char *status)
 {
     struct moonlight_host *host = catalog->host;
@@ -609,6 +572,7 @@ static bool connect_to_pc(struct app_catalog *catalog, const char *status)
     Uint32 retry_delay = 0;
     FILE *output = NULL;
     pid_t child = 0;
+    ap_footer_item footer = { .button = AP_BTN_B, .label = "BACK" };
 
     while (true) {
         ap_input_event event;
@@ -662,7 +626,11 @@ static bool connect_to_pc(struct app_catalog *catalog, const char *status)
                 return false;
             }
         }
-        draw_pc_connection(host, retry_delay ? "Waiting for PC…" : status);
+        ap_process_opts checking = { .message = retry_delay ? "Waiting for PC…" : status };
+        ap_draw_process_message(&checking);
+        ap_draw_footer(&footer, 1);
+        ap_request_frame_in(100);
+        ap_present();
     }
 }
 
@@ -1088,7 +1056,7 @@ int main(int argc, char **argv)
     const char *product_name = getenv("MOONLIGHT_PRODUCT_NAME");
     if (!product_name || !*product_name)
         product_name = "Moonlight Next";
-    ap_config config = { .window_title = product_name, .is_nextui = true };
+    ap_config config = { .window_title = product_name, .is_nextui = true, .ignore_menu_button = true };
     if (!start_ui(&config))
         return 1;
     int exit_status = 0;

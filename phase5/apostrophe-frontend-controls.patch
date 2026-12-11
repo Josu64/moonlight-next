@@ -1,0 +1,272 @@
+diff --git a/include/apostrophe.h b/include/apostrophe.h
+index 178199d..756ad31 100644
+--- a/include/apostrophe.h
++++ b/include/apostrophe.h
+@@ -374,6 +374,7 @@ typedef struct {
+     bool        is_nextui;        /* Load theme from NextUI's nextval.elf */
+     ap_cpu_speed cpu_speed;       /* Set CPU at init; 0 = AP_CPU_SPEED_DEFAULT (no-op) */
+     bool        disable_font_bump;   /* Set true to disable automatic font bumping */
++    bool        ignore_menu_button;   /* Reserve Menu for the system */
+ } ap_config;
+
+ /* ═══════════════════════════════════════════════════════════════════════════
+@@ -436,6 +437,8 @@ typedef struct {
+     /* Chord held tracking (separate from ap_combo.active which means "registered") */
+     bool          combo_held[AP_MAX_COMBOS];
+
++    bool          ignore_menu_button;
++
+     /* Button held state for chords */
+     bool          buttons_held[AP_BTN_COUNT];
+     uint32_t      button_press_time[AP_BTN_COUNT];
+@@ -1804,7 +1807,7 @@ static void ap__combo_check_sequences(void) {
+ /* ─── Input Queue ────────────────────────────────────────────────────────── */
+
+ static void ap__input_push(ap_button btn, bool pressed) {
+-    if (btn == AP_BTN_NONE) return;
++    if (btn == AP_BTN_NONE || (btn == AP_BTN_MENU && ap__g.ignore_menu_button)) return;
+
+     uint32_t now = SDL_GetTicks();
+     bool suppress_event = false;
+@@ -4534,7 +4537,8 @@ int ap_init(ap_config *cfg) {
+     ap__g.input_delay_ms = AP_INPUT_DEBOUNCE;
+     ap__g.input_repeat_delay_ms = AP_INPUT_REPEAT_DELAY;
+     ap__g.input_repeat_rate_ms = AP_INPUT_REPEAT_RATE;
+-    ap__g.footer_overflow_opts.enabled = true;
++    ap__g.ignore_menu_button = cfg && cfg->ignore_menu_button;
++    ap__g.footer_overflow_opts.enabled = !ap__g.ignore_menu_button;
+     ap__g.footer_overflow_opts.chord_a = AP_BTN_NONE;
+     ap__g.footer_overflow_opts.chord_b = AP_BTN_NONE;
+
+diff --git a/include/apostrophe_widgets.h b/include/apostrophe_widgets.h
+index aa80b58..a7ff8cb 100644
+--- a/include/apostrophe_widgets.h
++++ b/include/apostrophe_widgets.h
+@@ -250,6 +250,7 @@ typedef struct {
+     int             message_lines;      /* Number of text lines to show (default 1) */
+ } ap_process_opts;
+
++void ap_draw_process_message(const ap_process_opts *opts);
+ int ap_process_message(ap_process_opts *opts, ap_process_fn fn, void *userdata);
+
+ /* ═══════════════════════════════════════════════════════════════════════════
+@@ -1740,6 +1741,19 @@ static const char *ap__kb_help_url =
+     "Start: Enter (confirm input)\n"
+     "123/abc: Toggle number/symbol grid";
+
++static void ap__draw_keyboard_footer(void) {
++    if (ap__g.ignore_menu_button) {
++        ap_footer_item footer[] = {
++            { .button = AP_BTN_Y, .label = "CANCEL" },
++            { .button = AP_BTN_START, .label = "DONE", .is_confirm = true },
++        };
++        ap_draw_footer(footer, 2);
++    } else {
++        ap_footer_item footer = { .button = AP_BTN_MENU, .label = "HELP" };
++        ap_draw_footer(&footer, 1);
++    }
++}
++
+ int ap_keyboard(const char *initial_text, const char *help_text,
+                 ap_keyboard_layout layout, ap_keyboard_result *result) {
+     if (!result) return AP_ERROR;
+@@ -2127,13 +2141,7 @@ int ap_keyboard(const char *initial_text, const char *help_text,
+
+         #undef AP__KB_DRAW_KEY
+
+-        /* Footer: always show Help hint (built-in instructions available) */
+-        {
+-            ap_footer_item kb_footer[] = {
+-                { .button = AP_BTN_MENU, .label = "HELP", .is_confirm = false },
+-            };
+-            ap_draw_footer(kb_footer, 1);
+-        }
++        ap__draw_keyboard_footer();
+
+         ap_present();
+
+@@ -2499,13 +2507,7 @@ int ap_url_keyboard(const char *initial_text, const char *help_text,
+
+         #undef AP__KB_DRAW_KEY2
+
+-        /* Footer: always show Help hint */
+-        {
+-            ap_footer_item kb_footer[] = {
+-                { .button = AP_BTN_MENU, .label = "HELP", .is_confirm = false },
+-            };
+-            ap_draw_footer(kb_footer, 1);
+-        }
++        ap__draw_keyboard_footer();
+
+         ap_present();
+
+@@ -2740,16 +2742,85 @@ static void *ap__process_worker(void *arg) {
+     return NULL;
+ }
+
+-int ap_process_message(ap_process_opts *opts, ap_process_fn fn, void *userdata) {
+-    if (!opts || !fn) return AP_ERROR;
+-
++void ap_draw_process_message(const ap_process_opts *opts) {
+     ap_theme *theme = ap_get_theme();
+     int screen_w = ap_get_screen_width();
+     int screen_h = ap_get_screen_height();
+
+     TTF_Font *msg_font = ap_get_font(AP_FONT_MEDIUM);
+     TTF_Font *dyn_font = ap_get_font(AP_FONT_SMALL);
+-    if (!msg_font) return AP_ERROR;
++    if (!msg_font) return;
++
++    int bar_w = AP_S(400);
++    int bar_h = AP_S(16);
++    int bar_x = (screen_w - bar_w) / 2;
++
++    /* Render */
++    ap_draw_background();
++
++    int center_y = screen_h / 2;
++
++    /* Static message */
++    if (opts->message) {
++        ap_draw_text_wrapped(msg_font, opts->message,
++            AP_S(40), center_y - AP_S(60),
++            screen_w - AP_S(80),
++            theme->text, AP_ALIGN_CENTER);
++    }
++
++    /* Dynamic message */
++    int dyn_line_h = dyn_font ? TTF_FontHeight(dyn_font) : AP_S(16);
++    int dyn_lines = opts->dynamic_message ? (opts->message_lines > 0 ? opts->message_lines : 1) : 0;
++    int dyn_y = center_y - AP_S(20);
++
++    if (opts->dynamic_message && *opts->dynamic_message) {
++        ap_draw_text_wrapped(dyn_font, *opts->dynamic_message,
++            AP_S(40), dyn_y,
++            screen_w - AP_S(80),
++            theme->hint, AP_ALIGN_CENTER);
++    }
++
++    /* Progress bar — position below dynamic message area when present */
++    if (opts->show_progress && opts->progress) {
++        float prog = *opts->progress;
++        int bar_y = (dyn_lines > 0)
++            ? dyn_y + dyn_lines * dyn_line_h + AP_S(12)
++            : center_y + AP_S(30);
++
++        ap_color bar_bg = theme->accent;
++        bar_bg.a = 80;
++        ap_draw_progress_bar(bar_x, bar_y, bar_w, bar_h, prog, theme->accent, bar_bg);
++
++        /* Progress percentage */
++        char pct[16];
++        snprintf(pct, sizeof(pct), "%.0f%%", prog * 100.0f);
++        int pct_w = ap_measure_text(dyn_font, pct);
++        ap_draw_text(dyn_font, pct,
++            (screen_w - pct_w) / 2,
++            bar_y + bar_h + AP_S(8),
++            theme->hint);
++        ap_request_frame_in(33); /* ~30fps is sufficient for a progress bar */
++    }
++
++    /* Spinner (simple dots animation when no progress bar) */
++    if (!opts->show_progress || !opts->progress) {
++        uint32_t ticks = SDL_GetTicks() / 300;
++        int dots = (ticks % 4);
++        char spinner[8] = "";
++        for (int i = 0; i < dots; i++) strcat(spinner, ".");
++        int sw = ap_measure_text(msg_font, spinner);
++        ap_draw_text(msg_font, spinner,
++            (screen_w - sw) / 2,
++            center_y + AP_S(20),
++            theme->hint);
++        ap_request_frame_in(300);
++    }
++}
++
++int ap_process_message(ap_process_opts *opts, ap_process_fn fn, void *userdata) {
++    if (!opts || !fn) return AP_ERROR;
++
++    if (!ap_get_font(AP_FONT_MEDIUM)) return AP_ERROR;
+
+     /* Start worker thread */
+     ap__process_thread_data thread_data = {
+@@ -2768,10 +2839,6 @@ int ap_process_message(ap_process_opts *opts, ap_process_fn fn, void *userdata)
+         return AP_ERROR;
+     }
+
+-    int bar_w = AP_S(400);
+-    int bar_h = AP_S(16);
+-    int bar_x = (screen_w - bar_w) / 2;
+-
+     bool running = true;
+     while (running) {
+         /* Check if worker is done */
+@@ -2795,67 +2862,7 @@ int ap_process_message(ap_process_opts *opts, ap_process_fn fn, void *userdata)
+             }
+         }
+
+-        /* Render */
+-        ap_draw_background();
+-
+-        int center_y = screen_h / 2;
+-
+-        /* Static message */
+-        if (opts->message) {
+-            ap_draw_text_wrapped(msg_font, opts->message,
+-                AP_S(40), center_y - AP_S(60),
+-                screen_w - AP_S(80),
+-                theme->text, AP_ALIGN_CENTER);
+-        }
+-
+-        /* Dynamic message */
+-        int dyn_line_h = dyn_font ? TTF_FontHeight(dyn_font) : AP_S(16);
+-        int dyn_lines = opts->dynamic_message ? (opts->message_lines > 0 ? opts->message_lines : 1) : 0;
+-        int dyn_y = center_y - AP_S(20);
+-
+-        if (opts->dynamic_message && *opts->dynamic_message) {
+-            ap_draw_text_wrapped(dyn_font, *opts->dynamic_message,
+-                AP_S(40), dyn_y,
+-                screen_w - AP_S(80),
+-                theme->hint, AP_ALIGN_CENTER);
+-        }
+-
+-        /* Progress bar — position below dynamic message area when present */
+-        if (opts->show_progress && opts->progress) {
+-            float prog = *opts->progress;
+-            int bar_y = (dyn_lines > 0)
+-                ? dyn_y + dyn_lines * dyn_line_h + AP_S(12)
+-                : center_y + AP_S(30);
+-
+-            ap_color bar_bg = theme->accent;
+-            bar_bg.a = 80;
+-            ap_draw_progress_bar(bar_x, bar_y, bar_w, bar_h, prog, theme->accent, bar_bg);
+-
+-            /* Progress percentage */
+-            char pct[16];
+-            snprintf(pct, sizeof(pct), "%.0f%%", prog * 100.0f);
+-            int pct_w = ap_measure_text(dyn_font, pct);
+-            ap_draw_text(dyn_font, pct,
+-                (screen_w - pct_w) / 2,
+-                bar_y + bar_h + AP_S(8),
+-                theme->hint);
+-            ap_request_frame_in(33); /* ~30fps is sufficient for a progress bar */
+-        }
+-
+-        /* Spinner (simple dots animation when no progress bar) */
+-        if (!opts->show_progress || !opts->progress) {
+-            uint32_t ticks = SDL_GetTicks() / 300;
+-            int dots = (ticks % 4);
+-            char spinner[8] = "";
+-            for (int i = 0; i < dots; i++) strcat(spinner, ".");
+-            int sw = ap_measure_text(msg_font, spinner);
+-            ap_draw_text(msg_font, spinner,
+-                (screen_w - sw) / 2,
+-                center_y + AP_S(20),
+-                theme->hint);
+-            ap_request_frame_in(300);
+-        }
+-
++        ap_draw_process_message(opts);
+         ap_present();
+
+     }

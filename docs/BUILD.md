@@ -212,7 +212,7 @@ The first comparison ran the control first. For the reverse-order repeat, run wi
 
 ### Moonlight Next frontend
 
-The frontend uses the pinned H700 toolchain and Apostrophe at `5ed3f74`. The build fetches that revision, applies the local settings subtitle patch, and includes the MIT notice. It links to the SDL2, SDL2_ttf, and SDL2_image libraries supplied by NextUI. Build the baseline engine before installing or updating the Pak. [Pinned Apostrophe source](https://github.com/Helaas/Apostrophe/tree/5ed3f74abc89c94848afa08b77d416ee544b1571) · [Settings subtitle patch](../phase5/apostrophe-options-subtitle.patch)
+The frontend uses the pinned H700 toolchain and Apostrophe at `5ed3f74`. The build fetches that revision, applies the local frontend patches, and includes the MIT notice. It links to the SDL2, SDL2_ttf, and SDL2_image libraries supplied by NextUI. Build the baseline engine before installing or updating the Pak. [Pinned Apostrophe source](https://github.com/Helaas/Apostrophe/tree/5ed3f74abc89c94848afa08b77d416ee544b1571) · [Settings subtitle patch](../phase5/apostrophe-options-subtitle.patch) · [Frontend controls and loading patch](../phase5/apostrophe-frontend-controls.patch)
 
 ```sh
 rtk proxy make baseline
