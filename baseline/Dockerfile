@@ -47,7 +47,6 @@ COPY controller-reader.patch controller-reader.c controller-reader.h /nextui/
 COPY connection-recovery.patch windows-shortcuts.patch video-scaling.patch stream-stats.patch /nextui/
 COPY brightness-chord.patch power-suspend.patch /nextui/
 COPY mouse-controls.patch mouse-controls.h /nextui/
-COPY client-video-stats.patch /nextui/
 
 RUN cd /moonlight && git apply /nextui/h700.patch \
     && git apply /nextui/cedar-stream.patch \
@@ -70,7 +69,6 @@ RUN cd /moonlight && git apply /nextui/h700.patch \
     && git apply /nextui/stream-stats.patch \
     && git apply /nextui/power-suspend.patch \
     && git apply /nextui/mouse-controls.patch \
-    && git apply /nextui/client-video-stats.patch \
     && git -C third_party/moonlight-common-c apply /nextui/common-video-stats.patch \
     && cp /cedar/src/cedar.c /cedar/src/cedar.h /cedar/src/cedar_sync.c /cedar/src/cedar_sync.h \
         /cedar/include/cedarc_abi.h /nextui/cedar-client.c /nextui/cedar-client.h src/video/ \

@@ -25,8 +25,7 @@ Uint64 stream_overlay_status_tick(Uint64 now);
 void stream_overlay_draw(void);
 enum stream_stats_position stream_overlay_stats_position(void);
 bool stream_overlay_update_stats(bool fps_known, unsigned received, unsigned presented,
-                                 bool rtt_known, unsigned rtt,
-                                 bool video_known, unsigned video_ms, bool unstable);
+                                 bool rtt_known, unsigned rtt, bool unstable);
 void stream_overlay_draw_stats(enum stream_stats_position position);
 
 #endif
