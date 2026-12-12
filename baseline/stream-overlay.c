@@ -134,7 +134,8 @@ static struct {
     struct { struct label key, caption; } prompts[PROMPT_COUNT];
     Uint64 next_clock_ms, next_battery_ms;
     char clock_text[24];
-    char stats_text[64];
+    char stats_base_text[64];
+    char stats_text[96];
     const char *last_title;
     enum overlay_view view, keyboard_back;
     enum mouse_speed mouse_speed;
@@ -323,21 +324,26 @@ bool stream_overlay_needs_redraw(void) { return overlay.dirty; }
 enum stream_stats_position stream_overlay_stats_position(void) { return overlay.stats_position; }
 
 bool stream_overlay_update_stats(bool fps_known, unsigned received, unsigned presented,
-                                 bool rtt_known, unsigned rtt, bool unstable)
+                                 bool rtt_known, unsigned rtt,
+                                 bool video_known, unsigned video_ms, bool unstable)
 {
     char fps[24] = "--/--";
-    char latency[16] = "--";
-    char text[sizeof(overlay.stats_text)];
+    char network[16] = "--";
+    char video[16] = "--";
+    char base[sizeof(overlay.stats_base_text)];
     if (fps_known)
         snprintf(fps, sizeof(fps), "%u/%u", received, presented);
     if (rtt_known)
-        snprintf(latency, sizeof(latency), "%u", rtt);
-    snprintf(text, sizeof(text), "%s FPS · %sms RTT", fps, latency);
-    if (overlay.stats_unstable == unstable && strcmp(overlay.stats_text, text) == 0)
-        return false;
+        snprintf(network, sizeof(network), "%u", rtt);
+    if (video_known)
+        snprintf(video, sizeof(video), "%u", video_ms);
+    snprintf(base, sizeof(base), "%s FPS · %sms RTT", fps, network);
+    bool redraw = overlay.stats_unstable != unstable || strcmp(overlay.stats_base_text, base) != 0;
     overlay.stats_unstable = unstable;
-    strcpy(overlay.stats_text, text);
-    return true;
+    strcpy(overlay.stats_base_text, base);
+    snprintf(overlay.stats_text, sizeof(overlay.stats_text), "%s · Client video %s ms", base, video);
+    // Client video updates can wait for the next video frame.
+    return redraw;
 }
 
 static int battery_percent(void)
@@ -862,7 +868,7 @@ void stream_overlay_draw_stats(enum stream_stats_position position)
 
     struct label *stats = &overlay.stats_value;
     struct label *warning = &overlay.stats_warning;
-    const char *text = overlay.stats_text[0] ? overlay.stats_text : "--/-- FPS · --ms RTT";
+    const char *text = overlay.stats_text[0] ? overlay.stats_text : "--/-- FPS · --ms RTT · Client video -- ms";
     int stats_width = prepare_label(stats, overlay.small_font, text, rgb(0xffffff));
     if (!stats_width)
         return;

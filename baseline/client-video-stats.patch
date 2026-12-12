@@ -1,0 +1,165 @@
+diff --git a/src/sdl.c b/src/sdl.c
+index 3bcb09d..9f5bc8b 100644
+--- a/src/sdl.c
++++ b/src/sdl.c
+@@ -49,6 +49,7 @@ static int (SDLCALL *update_nv_texture)(SDL_Texture *, const SDL_Rect *,
+ static SDL_mutex *mutex;
+ static AVFrame *pending_frame;
+ static struct latency_frame pending_trace;
++static uint64_t pending_receive_us;
+ struct video_counts {
+   unsigned long incoming, sequence_gaps, decoded, presented, dropped, render_errors;
+   unsigned int received, queue_overflows;
+@@ -189,9 +190,26 @@ static struct video_counts video_snapshot(void) {
+ struct stats_window {
+   struct video_counts previous;
+   Uint64 sampled_at, next_sample, warning_until;
++  Uint64 next_video_sample, video_total_us;
++  unsigned video_samples;
+   unsigned variable_rtt_samples;
+ };
+
++/* Decode units use Moonlight Common C's clock and epoch. */
++extern uint64_t PltGetMicroseconds(void);
++
++static void sample_presented_video(struct stats_window *stats, Uint64 now, uint64_t receive_us) {
++  if (!receive_us || now < stats->next_video_sample)
++    return;
++
++  uint64_t present_us = PltGetMicroseconds();
++  stats->next_video_sample = now + 125;
++  if (present_us >= receive_us) {
++    stats->video_total_us += present_us - receive_us;
++    ++stats->video_samples;
++  }
++}
++
+ static unsigned frames_per_second(Uint64 frames, Uint64 duration_ms) {
+   return (frames * 1000 + duration_ms / 2) / duration_ms;
+ }
+@@ -227,7 +245,12 @@ static Uint64 sample_stream_stats(struct stats_window *stats, Uint64 now, bool e
+   if (connection_is_poor() || stats->variable_rtt_samples == RTT_WARNING_SAMPLES)
+     stats->warning_until = now + RECOVERY_MS;
+
+-  *updated = stream_overlay_update_stats(fps_known, received, presented, rtt_known, rtt, now < stats->warning_until);
++  unsigned video_ms = stats->video_samples
++      ? (stats->video_total_us / stats->video_samples + 500) / 1000 : 0;
++  *updated = stream_overlay_update_stats(fps_known, received, presented, rtt_known, rtt,
++                                        stats->video_samples != 0, video_ms, now < stats->warning_until);
++  stats->video_total_us = 0;
++  stats->video_samples = 0;
+   return stats->next_sample;
+ }
+
+@@ -247,7 +270,7 @@ static void log_video_counts(const char *label, const struct video_counts *start
+          incoming / seconds, decoded / seconds, presented / seconds);
+ }
+
+-void sdl_queue_frame(const AVFrame *frame, const struct latency_frame *trace) {
++void sdl_queue_frame(const AVFrame *frame, const struct latency_frame *trace, uint64_t receive_us) {
+   SDL_LockMutex(mutex);
+   if (++counts.decoded == 1)
+     printf("Decoded video: %dx%d pixel_format=%d\n", frame->width, frame->height, frame->format);
+@@ -272,6 +295,7 @@ void sdl_queue_frame(const AVFrame *frame, const struct latency_frame *trace) {
+     }
+     pending_frame = next;
+     pending_trace = trace ? *trace : (struct latency_frame){0};
++    pending_receive_us = receive_us;
+     if (wake) {
+       SDL_Event event = {0};
+       event.type = SDL_USEREVENT;
+@@ -511,6 +535,7 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
+     SDL_LockMutex(mutex);
+     AVFrame *frame = pending_frame;
+     struct latency_frame trace = pending_trace;
++    uint64_t receive_us = pending_receive_us;
+     pending_frame = NULL;
+     SDL_UnlockMutex(mutex);
+
+@@ -536,6 +561,8 @@ enum sdl_stream_exit sdl_loop(struct sdl_session_stats *stats) {
+         last_texture = texture;
+         Uint64 present_end = SDL_GetPerformanceCounter();
+         uint64_t trace_present_end = trace_active ? latency_trace_now() : 0;
++        if (stats_position != STREAM_STATS_OFF)
++          sample_presented_video(&stats_window, now, receive_us);
+         if (trace_active) {
+           latency_trace_loop(LATENCY_TEXTURE_UPLOAD, trace_render, trace_upload);
+           latency_trace_loop(LATENCY_RENDER_COPY, trace_upload, trace_present_begin);
+diff --git a/src/sdl.h b/src/sdl.h
+index e078942..f3bd17c 100644
+--- a/src/sdl.h
++++ b/src/sdl.h
+@@ -57,6 +57,6 @@ void sdl_destroy(void);
+ bool sdl_cedar_nv12_available(void);
+ void sdl_record_decode_unit(uint32_t sequence);
+ struct latency_frame;
+-void sdl_queue_frame(const AVFrame *frame, const struct latency_frame *trace);
++void sdl_queue_frame(const AVFrame *frame, const struct latency_frame *trace, uint64_t receive_us);
+
+ #endif /* HAVE_SDL */
+diff --git a/src/video/ffmpeg.c b/src/video/ffmpeg.c
+index 7d1f86b..b730ca2 100644
+--- a/src/video/ffmpeg.c
++++ b/src/video/ffmpeg.c
+@@ -194,11 +194,12 @@ AVFrame* ffmpeg_get_frame(bool native_frame) {
+
+ // packets must be decoded in order
+ // indata must be inlen + AV_INPUT_BUFFER_PADDING_SIZE in length
+-int ffmpeg_decode(unsigned char* indata, int inlen) {
++int ffmpeg_decode(unsigned char* indata, int inlen, int64_t pts) {
+   int err;
+
+   pkt->data = indata;
+   pkt->size = inlen;
++  pkt->pts = pts;
+
+   err = avcodec_send_packet(decoder_ctx, pkt);
+   if (err < 0) {
+diff --git a/src/video/ffmpeg.h b/src/video/ffmpeg.h
+index a6e9af8..add6c4a 100644
+--- a/src/video/ffmpeg.h
++++ b/src/video/ffmpeg.h
+@@ -35,4 +35,4 @@ void ffmpeg_destroy(void);
+
+ int ffmpeg_draw_frame(AVFrame *pict);
+ AVFrame* ffmpeg_get_frame(bool native_frame);
+-int ffmpeg_decode(unsigned char* indata, int inlen);
++int ffmpeg_decode(unsigned char* indata, int inlen, int64_t pts);
+diff --git a/src/video/sdl.c b/src/video/sdl.c
+index 4d5c4fe..dc079b6 100644
+--- a/src/video/sdl.c
++++ b/src/video/sdl.c
+@@ -146,16 +146,17 @@ static int sdl_submit_decode_unit(PDECODE_UNIT decodeUnit) {
+   if (hardware_frame) {
+     if (trace.decode_us)
+       latency_trace_picture(&trace, hardware_frame);
+-    sdl_queue_frame(hardware_frame, trace.trial ? &trace : NULL);
++    sdl_queue_frame(hardware_frame, trace.trial ? &trace : NULL, decodeUnit->receiveTimeUs);
+   } else {
+     if (!software_ready || (software_needs_idr && decodeUnit->frameType != FRAME_TYPE_IDR))
+       return DR_NEED_IDR;
+-    if (ffmpeg_decode(ffmpeg_buffer, length) < 0)
++    /* FFmpeg may return an older picture, so associate the receive time with the packet. */
++    if (ffmpeg_decode(ffmpeg_buffer, length, decodeUnit->receiveTimeUs) < 0)
+       return DR_NEED_IDR;
+     software_needs_idr = false;
+     AVFrame *frame;
+     while ((frame = ffmpeg_get_frame(false)) != NULL)
+-      sdl_queue_frame(frame, NULL);
++      sdl_queue_frame(frame, NULL, frame->pts > 0 ? frame->pts : 0);
+   }
+
+   uint64_t elapsed_us = (SDL_GetPerformanceCounter() - callback_start) * 1000000 / callback_frequency;
+diff --git a/src/video/x11.c b/src/video/x11.c
+index 80c586c..7863f22 100644
+--- a/src/video/x11.c
++++ b/src/video/x11.c
+@@ -175,7 +175,7 @@ int x11_submit_decode_unit(PDECODE_UNIT decodeUnit) {
+     entry = entry->next;
+   }
+
+-  ffmpeg_decode(ffmpeg_buffer, length);
++  ffmpeg_decode(ffmpeg_buffer, length, AV_NOPTS_VALUE);
+
+   AVFrame* frame = ffmpeg_get_frame(true);
+   if (frame != NULL)
