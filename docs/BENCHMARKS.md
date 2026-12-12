@@ -278,6 +278,19 @@ On December 4, 2026, the same RG34XX-SP, NextUI `NextUI-20261013-0` (`39a06de`),
 
 The slowest dedicated-reader sample was 0.925 ms. Median incoming FPS was 59.98 for the nine complete five-second control windows and 59.96 for the ten dedicated-reader windows during the scored taps. There were 11 and 6 decoded-frame drops in those windows, respectively. The dedicated session reported zero sequence gaps, queue overflows, and render errors. The input comparison covers the handheld path into Moonlight's queue. The present-return numbers include host and video stages that varied between sessions, and the test has no LCD timing. The raw trace and analysis are under ignored `build/phase4/input-target-check/dedicated.NMnFVh/`.
 
+##### December 12 Moonlight Next 0.3.5 live software trace
+
+The RG34XX-SP ran NextUI `NextUI-20261013-0` at `39a06de` with Linux 4.9.170. A temporary USB launcher ran the installed Moonlight Next 0.3.5 engine, based on Moonlight Embedded 2.7.1 at `33142e5` (engine SHA-256 `e36e23cf6cf2aa5ecf82d4f24722bad1dca6b991425952134928d10431a96d12`). The Desktop session used the Windows controller fixture at 720 × 480, 60 FPS, and 8 Mbps H.264. The log confirmed queued low-delay Cedar with NV12 texture upload, VSync off (swap interval 0), input before render on, the dedicated evdev reader, and a 1,024-sample ALSA period at 48 kHz stereo.
+
+All 25 scored A-button presses matched a unique presented marker. The initial binding press was excluded. The handheld trace uses monotonic event times and records the return from SDL present for the first frame showing each marker. The last timestamp precedes the LCD response. This single session measured the combined configuration.
+
+| Interval | Mean | Median | p95 | Range |
+| --- | ---: | ---: | ---: | ---: |
+| Linux button event to matching SDL present return | 45.75 ms | 45.78 ms | 62.59 ms | 32.37–66.92 ms |
+| Linux button event to Moonlight input submission | 0.166 ms | 0.139 ms | 0.290 ms | 0.082–0.535 ms |
+
+The three complete five-second windows during the scored taps had a median of 60.03 incoming and 59.76 presented FPS, with three decoded-frame drops. The 120-second session had 36 decoded-frame drops, zero video sequence gaps, queue overflows, or render errors, and zero lost input or SDL trace records. The engine exited with status 0 and the host returned to idle. The local trace and scored rows are under ignored `build/phase4/live-0.3.5.XSokaG/`.
+
 ##### Sustained gameplay follow-up
 
 On December 3, 2026, the gameplay stream lasted 8 minutes 14 seconds through the Moonlight Preview 0.0.10 native frontend on the same RG34XX-SP firmware and Vibepollo build. The tester chose Dark Souls III because they knew its timing. The stream used the saved 720 × 480, 60 FPS, 4 Mbps profile with Cedar planar, VSync off, and input-before-render enabled by the temporary test Pak. The tester reported noticeable delay in the picture and sound while playing. His estimates varied, and this session recorded frame cadence and errors while the controller was in use.

@@ -55,6 +55,7 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] A/B the bounded SDL input batch before rendering. The test build passed the event-ordering check on the handheld. The first comparison matched 25 taps per mode and reduced dispatch p95 by 29.50 ms. See [the comparison results](BENCHMARKS.md#input-before-render-comparison).
 - [x] Measure the 5 ms input submission target against the current SDL path with **Input before render** enabled. The 50-tap Preview engine baseline measured 15.737 ms at p95. [Current Preview input baseline](BENCHMARKS.md#current-preview-engine-input-baseline)
 - [x] Repeat the 50-tap software trace with the opt-in dedicated controller reader. It reached 0.545 ms at p95 from the Linux event to Moonlight input submission. [Dedicated reader benchmark](BENCHMARKS.md#dedicated-controller-reader-comparison)
+- [x] Measure the combined low-latency configuration on Moonlight Next 0.3.5. All 25 taps matched, with a 45.75 ms mean from the Linux button event to SDL present return. [December 12 live software trace](BENCHMARKS.md#december-12-moonlight-next-035-live-software-trace)
 
 ## Phase 5 native frontend
 
