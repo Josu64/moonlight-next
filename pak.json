@@ -1,6 +1,6 @@
 {
   "name": "Moonlight Next",
-  "version": "v0.3.5",
+  "version": "v0.3.6",
   "type": "TOOL",
   "description": "Find PCs, pair, and stream apps",
   "author": "Josu64",
@@ -9,6 +9,7 @@
   "platforms": ["h700"],
   "launch": "launch.sh",
   "changelog": {
+    "v0.3.6": "Defaults to the handheld display resolution and adds 0.75x and 0.5x options. Existing fixed resolution choices are preserved.",
     "v0.3.5": "Adds configurable Mouse Mode controls and an M + R1 shortcut, saves the full Settings draft from any submenu, unifies connection screens, and recovers saved PC names."
   }
 }
