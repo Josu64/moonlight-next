@@ -48,7 +48,11 @@ case "${1:-}" in
         controller_layout=${11:-xbox}
         case "$controller_layout" in xbox|nintendo) ;; *) exit 2 ;; esac
         resolution=${12:-720x480}
-        case "$resolution" in 720x480|640x480|768x432|1280x720) ;; *) exit 2 ;; esac
+        case "$resolution" in *x*) ;; *) exit 2 ;; esac
+        for dimension in "${resolution%x*}" "${resolution#*x}"; do
+            case "$dimension" in ''|0*|*[!0-9]*|*[13579]) exit 2 ;; esac
+            [ "$dimension" -le 65534 ] || exit 2
+        done
         scaling=${13:-stretch}
         case "$scaling" in stretch|fit-width|fit-height) ;; *) exit 2 ;; esac
         audio_period=${14:-4096}

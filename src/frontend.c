@@ -243,14 +243,21 @@ static bool end_session_on_sleep(const struct moonlight_host *host)
     return host->settings.values[STREAM_SESSION_ON_SLEEP] == SESSION_ON_SLEEP_END;
 }
 
-static int stream_app(struct moonlight_host *host, char *title, bool resume)
+static struct stream_size current_stream_size(enum stream_resolution preset)
 {
-    static const char *const resolution_args[] = {
-        [RESOLUTION_720X480] = "720x480",
-        [RESOLUTION_640X480] = "640x480",
-        [RESOLUTION_768X432] = "768x432",
-        [RESOLUTION_1280X720] = "1280x720",
-    };
+    // Use the fullscreen output even if Apostrophe had to guess the UI size.
+    int width, height;
+    if (SDL_GetRendererOutputSize(ap_get_renderer(), &width, &height) != 0 || width <= 0 || height <= 0) {
+        width = ap_get_screen_width();
+        height = ap_get_screen_height();
+    }
+    return stream_resolution_size(preset, width, height);
+}
+
+static int stream_app(struct moonlight_host *host, char *title, bool resume, struct stream_size size)
+{
+    char resolution[24];
+    snprintf(resolution, sizeof(resolution), "%dx%d", size.width, size.height);
     static const char *const scaling_args[] = {
         [SCALING_STRETCH] = "stretch",
         [SCALING_FIT_WIDTH] = "fit-width",
@@ -276,7 +283,7 @@ static int stream_app(struct moonlight_host *host, char *title, bool resume)
                      host->settings.values[STREAM_INPUT_BEFORE_RENDER] ? "1" : "0",
                      host->settings.values[STREAM_NV12_UPLOAD] ? "nv12" : "planar",
                      dedicated_reader_enabled(&host->settings) ? "1" : "0", (char *)layout,
-                     (char *)resolution_args[host->settings.values[STREAM_RESOLUTION]],
+                     resolution,
                      (char *)scaling_args[host->settings.values[STREAM_SCALING]],
                      (char *)audio_period, end_session_on_sleep(host) ? "1" : "0", NULL };
     int status = run_command(argv);
@@ -366,9 +373,10 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
         int result = 0;
         bool resume_after_wake = false;
         if (resume || ap_process_message(&checking, quick_host_status, catalog->host) == 0) {
+            struct stream_size size = current_stream_size(catalog->host->settings.values[STREAM_RESOLUTION]);
             export_stream_theme();
             ap_quit();
-            result = stream_app(catalog->host, catalog->titles[selected], resume);
+            result = stream_app(catalog->host, catalog->titles[selected], resume, size);
             bool lid_closed = result == SESSION_LID_CLOSED || result == SESSION_LID_END_FAILED;
             bool power_sleep = result == SESSION_POWER_SLEEP || result == SESSION_POWER_END_FAILED;
             bool suspend_requested = lid_closed || power_sleep;
@@ -827,6 +835,12 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
     unsigned int custom_rate = effective.values[STREAM_BITRATE];
     char custom_label[24];
 
+    // Menu order is independent of the IDs already stored in hosts.tsv.
+    static const enum stream_resolution resolution_order[] = {
+        RESOLUTION_NATIVE, RESOLUTION_THREE_QUARTERS, RESOLUTION_HALF,
+        RESOLUTION_720X480, RESOLUTION_640X480, RESOLUTION_768X432, RESOLUTION_1280X720,
+    };
+    char resolution_labels[3][48];
     unsigned int max_choices = BITRATE_CHOICES;
     for (int i = 0; i < STREAM_SETTING_COUNT; ++i)
         if (stream_setting_definitions[i].choice_count > max_choices)
@@ -851,6 +865,20 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
             for (int j = 0; j < CUSTOM_BITRATE; ++j)
                 choices[i][j] = (ap_option){ .label = preset_labels[j] };
             choices[i][CUSTOM_BITRATE] = (ap_option){ .label = custom_label };
+        } else if (i == STREAM_RESOLUTION) {
+            for (int j = 0; j < count; ++j) {
+                enum stream_resolution preset = resolution_order[j];
+                if (preset == effective.values[i])
+                    selected = j;
+                const char *label = definition->choices[preset];
+                if (j < (int)SDL_arraysize(resolution_labels)) {
+                    struct stream_size size = current_stream_size(preset);
+                    snprintf(resolution_labels[j], sizeof(resolution_labels[j]), "%s (%d × %d)",
+                             label, size.width, size.height);
+                    label = resolution_labels[j];
+                }
+                choices[i][j] = (ap_option){ .label = label };
+            }
         } else {
             for (int j = 0; j < count; ++j)
                 choices[i][j] = (ap_option){ .label = definition->choices[j] };
@@ -910,6 +938,8 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
                 ap_options_item *item = &items[setting_rows[i]];
                 if (host)
                     item->selected_option = item->option_count - 1;
+                else if (i == STREAM_RESOLUTION)
+                    item->selected_option = 0;
                 else if (i == STREAM_BITRATE)
                     item->selected_option = bitrate_option(custom_rate);
                 else
@@ -941,6 +971,8 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
             int index = item->selected_option;
             bool is_set = !host || index != item->option_count - 1;
             unsigned int value = index;
+            if (is_set && i == STREAM_RESOLUTION)
+                value = resolution_order[index];
             if (is_set && i == STREAM_BITRATE)
                 value = index == CUSTOM_BITRATE ? custom_rate : preset_rates[index];
             if (!host && restored)

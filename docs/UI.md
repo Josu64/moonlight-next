@@ -24,7 +24,9 @@ Open **Settings** from the main menu to choose defaults for all PCs. Highlight a
 
 Starting in 0.0.23, use **Restore defaults** at the bottom of either screen. In **PC Settings**, it switches every setting for that PC to **Default** so it inherits the global values. In **Settings**, it restores the factory streaming values. Press **Start** to save the reset or **B** at the top level to discard it.
 
-**Stream resolution** sets what Moonlight requests from the PC on the next stream. The presets are **720 × 480 (3:2)**, **640 × 480 (4:3)**, **768 × 432 (16:9)**, and **1280 × 720 (16:9)**. The factory preset is **720 × 480**, the RG34XX-SP's panel resolution. Auto uses FFmpeg for the other presets because Cedar is currently enabled only for 720 × 480 at 60 FPS.
+**Stream resolution** sets what Moonlight requests from the PC on the next stream. The default **1x Native** follows the handheld display. **0.75x Native** and **0.5x Native** scale both dimensions. The menu shows the resulting pixel size, rounded down to even dimensions. On a 720 × 480 screen these options request 720 × 480, 540 × 360, and 360 × 240 respectively. On a 640 × 480 screen they request 640 × 480, 480 × 360, and 320 × 240.
+
+The fixed presets are **720 × 480 (3:2)**, **640 × 480 (4:3)**, **768 × 432 (16:9)**, and **1280 × 720 (16:9)**. Existing fixed choices stay fixed. Auto uses FFmpeg for any request other than 720 × 480 at 60 FPS.
 
 **Scaling mode** sets how Moonlight draws the stream on the handheld. **Stretch**, the factory choice, fills the display and can change the picture's proportions. **Fit Width** and **Fit Height** preserve proportions and match the named dimension. Depending on the ratios, the other dimension has centered black bars or a centered crop. On the RG34XX-SP, **Fit Height** shows all of a 4:3 stream and **Fit Width** shows all of a 16:9 stream. You can set or inherit the resolution and scaling mode independently.
 

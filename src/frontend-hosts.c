@@ -12,11 +12,32 @@
 static const char *const off_on[] = {"Off", "On"};
 static const char *const decoders[] = {"Auto (Cedar)", "FFmpeg"};
 static const char *const resolutions[] = {
+    [RESOLUTION_NATIVE] = "1x Native",
+    [RESOLUTION_THREE_QUARTERS] = "0.75x Native",
+    [RESOLUTION_HALF] = "0.5x Native",
     [RESOLUTION_720X480] = "720 × 480 (3:2)",
     [RESOLUTION_640X480] = "640 × 480 (4:3)",
     [RESOLUTION_768X432] = "768 × 432 (16:9)",
     [RESOLUTION_1280X720] = "1280 × 720 (16:9)",
 };
+
+struct stream_size stream_resolution_size(enum stream_resolution preset, int width, int height)
+{
+    int quarters;
+    switch (preset) {
+    case RESOLUTION_720X480: return (struct stream_size){720, 480};
+    case RESOLUTION_640X480: return (struct stream_size){640, 480};
+    case RESOLUTION_768X432: return (struct stream_size){768, 432};
+    case RESOLUTION_1280X720: return (struct stream_size){1280, 720};
+    case RESOLUTION_NATIVE: quarters = 4; break;
+    case RESOLUTION_THREE_QUARTERS: quarters = 3; break;
+    case RESOLUTION_HALF: quarters = 2; break;
+    default: return (struct stream_size){0, 0};
+    }
+    // Round down to even dimensions for 4:2:0 video.
+    return (struct stream_size){width * quarters / 8 * 2, height * quarters / 8 * 2};
+}
+
 static const char *const scaling_modes[] = {
     [SCALING_STRETCH] = "Stretch",
     [SCALING_FIT_WIDTH] = "Fit Width",
@@ -40,7 +61,7 @@ const struct stream_setting_definition stream_setting_definitions[STREAM_SETTING
                          .default_value = DEFAULT_BITRATE_KBPS },
     [STREAM_RESOLUTION] = { .key = "resolution", .label = "Stream resolution",
                             .choices = resolutions, .choice_count = sizeof(resolutions) / sizeof(*resolutions),
-                            .default_value = RESOLUTION_720X480 },
+                            .default_value = RESOLUTION_NATIVE },
     [STREAM_SCALING] = { .key = "scaling", .label = "Scaling mode",
                          .choices = scaling_modes, .choice_count = sizeof(scaling_modes) / sizeof(*scaling_modes),
                          .default_value = SCALING_STRETCH },

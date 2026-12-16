@@ -126,10 +126,12 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Install Moonlight Next 0.1.0 privately over USB ADB and verify startup, preserved pairing and settings, and app listing after upgrading from Preview 0.0.28. [Release handoff](HANDOFF.md#resume-here)
 - [x] Reproduce the last-frame hang with the exit chord during Windows shutdown from Steam Big Picture. The engine waited on the host's HTTPS port after stream teardown. [Live shutdown notes](HARDWARE.md#live-windows-shutdown-from-steam-big-picture)
 - [x] Repeat Windows shutdown with the exit chord on the updated Pak. The engine exited about three seconds after the first observed HTTPS connection attempt, and the handheld returned to the saved PC list. [Host shutdown recovery](RESEARCH.md#host-shutdown-recovery)
-- [x] Verify all preset and scaling combinations with synthetic video on the RG34XX-SP. [Display check](HARDWARE.md)
+- [x] Verify all fixed preset and scaling combinations with synthetic video on the RG34XX-SP. [Display check](HARDWARE.md)
 - [x] Verify a live 640 × 480 stream decodes at the requested size and shows side bars with **Fit Height** on the RG34XX-SP. [Display check](HARDWARE.md)
 - [x] Verify a live 768 × 432 stream decodes at the requested size and shows top and bottom bars with **Fit Width** on the RG34XX-SP. [Display check](HARDWARE.md)
 - [x] Verify a live 1280 × 720 stream decodes at the requested size with **Fit Width** on the RG34XX-SP. [Display check](HARDWARE.md)
+- [x] Add display-relative stream sizes to global and PC settings and verify launch and resume arguments with simulated displays.
+- [ ] Check 1x, 0.75x, and 0.5x Native in Moonlight Test on the RG34XX-SP and another H700 display size.
 - [ ] Verify the requested virtual-display modes and sustained live performance for the new presets on the RG34XX-SP and other target H700 models. [Streaming settings checks](BUILD.md#verify-streaming-settings)
 
 ## Open questions in priority order

@@ -2,7 +2,7 @@
 
 Moonlight Next is a native Moonlight-compatible game-streaming Pak for NextUI on Anbernic H700 handhelds. Development and live streaming tests have focused on the **RG34XX-SP** with **Vibepollo on Windows**. [Download Moonlight Next 0.3.5](https://github.com/Josu64/moonlight-next/releases/tag/v0.3.5)
 
-The default stream requests **720 × 480 at 60 FPS**, H.264, and 8 Mbps. The install archive uses FFmpeg. A development install with the local Cedar runtime can use hardware decoding at 720 × 480 and 60 FPS, with FFmpeg fallback. [Hardware and testing notes](docs/HARDWARE.md) · [Build and deployment](docs/BUILD.md)
+The development build defaults to **1x Native** (720 × 480 on the RG34XX-SP) at 60 FPS with H.264 video and an 8 Mbps bitrate. The install archive uses FFmpeg. A development install with the local Cedar runtime can use hardware decoding at 720 × 480 and 60 FPS, with FFmpeg fallback. [Hardware and testing notes](docs/HARDWARE.md) · [Build and deployment](docs/BUILD.md)
 
 ## Install and pair
 
@@ -47,7 +47,7 @@ For a handheld without sticks, choose **D-pad** and **Y / X**, then hold **M** a
 
 Open **Settings** from the main menu to set defaults for all PCs. Highlight a saved PC and press **X** to customize it. Select **Default** for any per-PC setting that should follow the global value. Press **Start** from Settings or any submenu to save all pending changes and return to PC selection. Press **B** to go back from a submenu or to discard the draft from the top-level settings screen.
 
-Choose **720 × 480**, **640 × 480**, **768 × 432**, or **1280 × 720**, with **Stretch**, **Fit Width**, or **Fit Height** scaling. You can also tune bitrate, VSync, the decoder, the audio playback period, and input timing. The experimental **Dedicated controller reader** is off by default and appears on the RG34XX-SP. [Streaming settings reference](docs/UI.md#streaming-settings) · [Enable the reader setting on other H700 models](docs/BUILD.md#test-the-dedicated-reader-on-other-h700-models)
+In the development build, choose **1x Native**, **0.75x Native**, or **0.5x Native** to follow the handheld display. Fixed sizes remain available at **720 × 480**, **640 × 480**, **768 × 432**, or **1280 × 720**, with **Stretch**, **Fit Width**, or **Fit Height** scaling. You can also tune bitrate, VSync, the decoder, the audio playback period, and input timing. The experimental **Dedicated controller reader** is off by default and appears on the RG34XX-SP. [Streaming settings reference](docs/UI.md#streaming-settings) · [Enable the reader setting on other H700 models](docs/BUILD.md#test-the-dedicated-reader-on-other-h700-models)
 
 ## Development
 

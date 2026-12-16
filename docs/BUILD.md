@@ -256,6 +256,8 @@ Use `rtk proxy make frontend-preview` to check the menus with in-memory settings
 3. Use **Restore defaults** in global **Settings** and press **Start**. Verify the factory 8,000 kbps on an inheriting PC and verify that a PC with an explicit bitrate keeps its value.
 4. For a live Desktop pass, compare the engine's `Stream 720 x 480, 60 fps, … kbps` log line with the expected bitrate and confirm the exit status. Follow the [handheld test handshake](../AGENTS.md#hands-on-testing) for each pass.
 
+For a native resolution check, open **Tools → Moonlight Test** and check **Settings → Stream resolution** and **X · Customize**. An existing fixed choice stays fixed. Save **1x Native** globally and **Default** on the PC. Verify the displayed size matches the panel. Run Desktop once per multiplier with a fresh ready signal each time. Check the requested, decoded, and output sizes in the test log before relaunching. On the RG34XX-SP expect 720 × 480, 540 × 360, and 360 × 240 requests with the same 720 × 480 output. Repeat on another H700 model using its own display dimensions.
+
 For a scaling check, start Desktop from **Tools → Moonlight Test** with 640 × 480 and **Fit Height** on the RG34XX-SP. Repeat with 768 × 432 and then 1280 × 720 using **Fit Width**. Check the Windows virtual-display mode and the engine's `Stream`, `Decoded video`, and `Video scaling` lines. Open and close the overlay to check that the bars and picture position stay consistent. Record the effective decoder and presented FPS while the host shows continuous motion. Repeat on each target model at its own output size.
 
 ### Test the dedicated reader on other H700 models

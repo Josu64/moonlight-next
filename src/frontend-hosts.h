@@ -29,7 +29,16 @@ enum stream_resolution {
     RESOLUTION_640X480,
     RESOLUTION_768X432,
     RESOLUTION_1280X720,
+    RESOLUTION_NATIVE,
+    RESOLUTION_THREE_QUARTERS,
+    RESOLUTION_HALF,
 };
+
+struct stream_size {
+    int width, height;
+};
+
+struct stream_size stream_resolution_size(enum stream_resolution preset, int width, int height);
 
 enum stream_scaling {
     SCALING_STRETCH,
