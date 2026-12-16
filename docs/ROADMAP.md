@@ -122,6 +122,7 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Verify the volume and brightness indicators over live video with Stream Stats visible in **Moonlight Test** using the dedicated evdev reader. [Live overlay results](HARDWARE.md#live-stream-overlay)
 - [x] Verify Stream Stats placement, formatting, and warning recovery with simulated input and network samples on the RG34XX-SP. [Overlay checks](HARDWARE.md#live-stream-overlay)
 - [ ] Verify Stream Stats FPS and RTT updates during a live stream on the RG34XX-SP.
+- [ ] Resolve [Cedar redistribution](RESEARCH.md#cedar-redistribution-review) or qualify a separately licensed source build for public hardware decoding. Keep FFmpeg available.
 - [x] Prepare and verify the matching source and notices for a potential public release. [Package provenance](RESEARCH.md#phase-6-package-provenance)
 - [x] Install Moonlight Next 0.1.0 privately over USB ADB and verify startup, preserved pairing and settings, and app listing after upgrading from Preview 0.0.28. [Release handoff](HANDOFF.md#resume-here)
 - [x] Reproduce the last-frame hang with the exit chord during Windows shutdown from Steam Big Picture. The engine waited on the host's HTTPS port after stream teardown. [Live shutdown notes](HARDWARE.md#live-windows-shutdown-from-steam-big-picture)
