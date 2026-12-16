@@ -134,6 +134,7 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Verify frame rate presets, Auto, PC inheritance and launch and resume arguments in the macOS frontend fixture.
 - [x] Verify 24, 30, 50 and 60 FPS requests and playback on the RG34XX-SP in Moonlight Test. [Live checks](HARDWARE.md)
 - [x] Verify Auto selects 60 FPS on the RG34XX-SP and launches with Cedar in Moonlight Test. [Test steps](BUILD.md#verify-streaming-settings)
+- [x] Smoke-test 1x Native and Auto in Moonlight Next v0.3.7 on the RG34XX-SP through return to NextUI. [Regular Pak check](HARDWARE.md)
 - [x] Add display-relative stream sizes to global and PC settings and verify launch and resume arguments with simulated displays.
 - [x] Verify all three native presets in live Desktop sessions on the RG34XX-SP. [Display check](HARDWARE.md)
 - [ ] Check all three native presets on a second H700 handheld with a different display size.
