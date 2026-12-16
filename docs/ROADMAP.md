@@ -132,7 +132,8 @@ See [BUILD.md](BUILD.md) for commands and the verified toolchain and ELF details
 - [x] Verify a live 768 × 432 stream decodes at the requested size and shows top and bottom bars with **Fit Width** on the RG34XX-SP. [Display check](HARDWARE.md)
 - [x] Verify a live 1280 × 720 stream decodes at the requested size with **Fit Width** on the RG34XX-SP. [Display check](HARDWARE.md)
 - [x] Verify frame rate presets, Auto, PC inheritance and launch and resume arguments in the macOS frontend fixture.
-- [ ] Verify frame rate requests and playback on the RG34XX-SP in Moonlight Test. [Test steps](BUILD.md#verify-streaming-settings)
+- [x] Verify 30 and 50 FPS requests and playback on the RG34XX-SP in Moonlight Test. [Live checks](HARDWARE.md)
+- [ ] Verify 24 FPS, 60 FPS and Auto in Moonlight Test. [Test steps](BUILD.md#verify-streaming-settings)
 - [x] Add display-relative stream sizes to global and PC settings and verify launch and resume arguments with simulated displays.
 - [x] Verify all three native presets in live Desktop sessions on the RG34XX-SP. [Display check](HARDWARE.md)
 - [ ] Check all three native presets on a second H700 handheld with a different display size.
