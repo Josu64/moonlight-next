@@ -12,6 +12,7 @@ enum {
 enum stream_setting {
     STREAM_BITRATE,
     STREAM_RESOLUTION,
+    STREAM_FRAME_RATE,
     STREAM_SCALING,
     STREAM_AUDIO_PERIOD,
     STREAM_VSYNC,
@@ -39,6 +40,16 @@ struct stream_size {
 };
 
 struct stream_size stream_resolution_size(enum stream_resolution preset, int width, int height);
+
+enum stream_frame_rate {
+    FRAME_RATE_AUTO,
+    FRAME_RATE_60,
+    FRAME_RATE_50,
+    FRAME_RATE_30,
+    FRAME_RATE_24,
+};
+
+int stream_fps(enum stream_frame_rate preset, int refresh_hz);
 
 enum stream_scaling {
     SCALING_STRETCH,

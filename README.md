@@ -47,6 +47,8 @@ For a handheld without sticks, choose **D-pad** and **Y / X**, then hold **M** a
 
 Open **Settings** from the main menu to set defaults for all PCs. Highlight a saved PC and press **X** to customize it. Select **Default** for any per-PC setting that should follow the global value. Press **Start** from Settings or any submenu to save all pending changes and return to PC selection. Press **B** to go back from a submenu or to discard the draft from the top-level settings screen.
 
+In the development build, **Stream frame rate** offers **60 FPS** (default), **50 FPS**, **30 FPS**, **24 FPS**, and **Auto**. Auto follows the display refresh rate reported by SDL from 24 to 60 Hz and uses 60 FPS otherwise.
+
 In the development build, choose **1x Native**, **0.75x Native**, or **0.5x Native** to follow the handheld display. Fixed sizes remain available at **720 × 480**, **640 × 480**, **768 × 432**, or **1280 × 720**, with **Stretch**, **Fit Width**, or **Fit Height** scaling. You can also tune bitrate, VSync, the decoder, the audio playback period, and input timing. The experimental **Dedicated controller reader** is off by default and appears on the RG34XX-SP. [Streaming settings reference](docs/UI.md#streaming-settings) · [Enable the reader setting on other H700 models](docs/BUILD.md#test-the-dedicated-reader-on-other-h700-models)
 
 ## Development

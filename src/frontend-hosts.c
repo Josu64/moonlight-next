@@ -38,6 +38,26 @@ struct stream_size stream_resolution_size(enum stream_resolution preset, int wid
     return (struct stream_size){width * quarters / 8 * 2, height * quarters / 8 * 2};
 }
 
+static const char *const frame_rates[] = {
+    [FRAME_RATE_AUTO] = "Auto",
+    [FRAME_RATE_60] = "60 FPS",
+    [FRAME_RATE_50] = "50 FPS",
+    [FRAME_RATE_30] = "30 FPS",
+    [FRAME_RATE_24] = "24 FPS",
+};
+
+int stream_fps(enum stream_frame_rate preset, int refresh_hz)
+{
+    switch (preset) {
+    case FRAME_RATE_AUTO: return refresh_hz >= 24 && refresh_hz <= 60 ? refresh_hz : 60;
+    case FRAME_RATE_50: return 50;
+    case FRAME_RATE_30: return 30;
+    case FRAME_RATE_24: return 24;
+    case FRAME_RATE_60: return 60;
+    }
+    return 60;
+}
+
 static const char *const scaling_modes[] = {
     [SCALING_STRETCH] = "Stretch",
     [SCALING_FIT_WIDTH] = "Fit Width",
@@ -62,6 +82,9 @@ const struct stream_setting_definition stream_setting_definitions[STREAM_SETTING
     [STREAM_RESOLUTION] = { .key = "resolution", .label = "Stream resolution",
                             .choices = resolutions, .choice_count = sizeof(resolutions) / sizeof(*resolutions),
                             .default_value = RESOLUTION_NATIVE },
+    [STREAM_FRAME_RATE] = { .key = "fps", .label = "Stream frame rate",
+                            .choices = frame_rates, .choice_count = sizeof(frame_rates) / sizeof(*frame_rates),
+                            .default_value = FRAME_RATE_60 },
     [STREAM_SCALING] = { .key = "scaling", .label = "Scaling mode",
                          .choices = scaling_modes, .choice_count = sizeof(scaling_modes) / sizeof(*scaling_modes),
                          .default_value = SCALING_STRETCH },

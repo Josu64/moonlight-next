@@ -28,6 +28,8 @@ Starting in 0.0.23, use **Restore defaults** at the bottom of either screen. In 
 
 The fixed presets are **720 × 480 (3:2)**, **640 × 480 (4:3)**, **768 × 432 (16:9)**, and **1280 × 720 (16:9)**. Existing fixed choices stay fixed. Auto uses FFmpeg for any request other than 720 × 480 at 60 FPS.
 
+**Stream frame rate** requests **60 FPS** by default. Choose **50 FPS**, **30 FPS**, **24 FPS**, or **Auto** globally or for a saved PC. Auto shows the current target and checks the display again before launch and resume. It uses the integer refresh rate reported by SDL from 24 through 60 Hz, falling back to 60 FPS for missing or out-of-range readings. A PC set to **Default** follows the global choice. Changing the request leaves bitrate, VSync and the handheld display mode alone. Stream Stats shows the actual received and presented rates, which can be lower.
+
 **Scaling mode** sets how Moonlight draws the stream on the handheld. **Stretch**, the factory choice, fills the display and can change the picture's proportions. **Fit Width** and **Fit Height** preserve proportions and match the named dimension. Depending on the ratios, the other dimension has centered black bars or a centered crop. On the RG34XX-SP, **Fit Height** shows all of a 4:3 stream and **Fit Width** shows all of a 16:9 stream. You can set or inherit the resolution and scaling mode independently.
 
 **Audio period** controls the playback block size for the next stream. **4096 samples** is the factory setting. **1024 samples (Low latency)** requests a shorter block to reduce playback delay. You can set it globally or override it for a saved PC. [RG34XX-SP audio comparison](BENCHMARKS.md#live-playback-period-comparison)

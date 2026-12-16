@@ -59,6 +59,9 @@ case "${1:-}" in
         case "$audio_period" in 4096|1024) ;; *) exit 2 ;; esac
         end_on_sleep=${15:-0}
         case "$end_on_sleep" in 0|1) ;; *) exit 2 ;; esac
+        fps=${16-60}
+        # Auto may request any display refresh in this range.
+        case "$fps" in 2[4-9]|[3-5][0-9]|60) ;; *) exit 2 ;; esac
         export SDL_RENDER_VSYNC="$6" MOONLIGHT_CEDAR_UPLOAD=planar
         export MOONLIGHT_INPUT_BEFORE_RENDER="$input_before_render"
         export MOONLIGHT_DEDICATED_READER="$dedicated_reader"
@@ -79,7 +82,7 @@ case "${1:-}" in
             export MOONLIGHT_TEST_QUEUED=1
         fi
         exec ./bin/moonlight stream -verbose -platform sdl -codec h264 \
-            -width "${resolution%x*}" -height "${resolution#*x}" -fps 60 -bitrate "$5" -nosops \
+            -width "${resolution%x*}" -height "${resolution#*x}" -fps "$fps" -bitrate "$5" -nosops \
             -mapping "$XDG_DATA_DIRS/moonlight/gamecontrollerdb.txt" \
             -keydir "$MOONLIGHT_KEYDIR" -port "$3" -app "$4" "$2"
         ;;

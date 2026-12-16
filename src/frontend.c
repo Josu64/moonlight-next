@@ -254,8 +254,19 @@ static struct stream_size current_stream_size(enum stream_resolution preset)
     return stream_resolution_size(preset, width, height);
 }
 
-static int stream_app(struct moonlight_host *host, char *title, bool resume, struct stream_size size)
+static int current_stream_fps(enum stream_frame_rate preset)
 {
+    SDL_DisplayMode mode;
+    int refresh = 0;
+    if (preset == FRAME_RATE_AUTO && SDL_GetCurrentDisplayMode(0, &mode) == 0)
+        refresh = mode.refresh_rate;
+    return stream_fps(preset, refresh);
+}
+
+static int stream_app(struct moonlight_host *host, char *title, bool resume, struct stream_size size, int fps)
+{
+    char frame_rate[12];
+    snprintf(frame_rate, sizeof(frame_rate), "%d", fps);
     char resolution[24];
     snprintf(resolution, sizeof(resolution), "%dx%d", size.width, size.height);
     static const char *const scaling_args[] = {
@@ -285,7 +296,7 @@ static int stream_app(struct moonlight_host *host, char *title, bool resume, str
                      dedicated_reader_enabled(&host->settings) ? "1" : "0", (char *)layout,
                      resolution,
                      (char *)scaling_args[host->settings.values[STREAM_SCALING]],
-                     (char *)audio_period, end_session_on_sleep(host) ? "1" : "0", NULL };
+                     (char *)audio_period, end_session_on_sleep(host) ? "1" : "0", frame_rate, NULL };
     int status = run_command(argv);
     fprintf(stderr, "Stream exited with status %d.\n", status);
     if (status == -1 && playback_gain >= 0) {
@@ -374,9 +385,10 @@ static int choose_app(ap_config *config, struct app_catalog *catalog, bool previ
         bool resume_after_wake = false;
         if (resume || ap_process_message(&checking, quick_host_status, catalog->host) == 0) {
             struct stream_size size = current_stream_size(catalog->host->settings.values[STREAM_RESOLUTION]);
+            int fps = current_stream_fps(catalog->host->settings.values[STREAM_FRAME_RATE]);
             export_stream_theme();
             ap_quit();
-            result = stream_app(catalog->host, catalog->titles[selected], resume, size);
+            result = stream_app(catalog->host, catalog->titles[selected], resume, size, fps);
             bool lid_closed = result == SESSION_LID_CLOSED || result == SESSION_LID_END_FAILED;
             bool power_sleep = result == SESSION_POWER_SLEEP || result == SESSION_POWER_END_FAILED;
             bool suspend_requested = lid_closed || power_sleep;
@@ -841,6 +853,7 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
         RESOLUTION_720X480, RESOLUTION_640X480, RESOLUTION_768X432, RESOLUTION_1280X720,
     };
     char resolution_labels[3][48];
+    char auto_fps_label[32];
     unsigned int max_choices = BITRATE_CHOICES;
     for (int i = 0; i < STREAM_SETTING_COUNT; ++i)
         if (stream_setting_definitions[i].choice_count > max_choices)
@@ -882,6 +895,10 @@ static void edit_stream_settings(const char *path, struct host_list *saved,
         } else {
             for (int j = 0; j < count; ++j)
                 choices[i][j] = (ap_option){ .label = definition->choices[j] };
+        }
+        if (i == STREAM_FRAME_RATE) {
+            snprintf(auto_fps_label, sizeof(auto_fps_label), "Auto (%d FPS)", current_stream_fps(FRAME_RATE_AUTO));
+            choices[i][FRAME_RATE_AUTO].label = auto_fps_label;
         }
         if (host) {
             choices[i][count] = (ap_option){ .label = "Default" };
@@ -1142,7 +1159,7 @@ static int check_apps(struct host_list *saved)
     printf("Saved PCs: %d. Host %s returned %d app(s).\n",
            saved->count, catalog.host->address, catalog.count);
     printf("Streaming settings: %u kbps, VSync %s, decoder %s, input before render %s, "
-           "NV12 %s, dedicated reader %s, controller layout %s, resolution %s, scaling %s, audio period %s, "
+           "NV12 %s, dedicated reader %s, controller layout %s, resolution %s, frame rate %s, scaling %s, audio period %s, "
            "session on sleep %s.\n",
            catalog.host->settings.values[STREAM_BITRATE],
            catalog.host->settings.values[STREAM_VSYNC] ? "on" : "off",
@@ -1153,6 +1170,7 @@ static int check_apps(struct host_list *saved)
            stream_setting_definitions[STREAM_CONTROLLER_LAYOUT].choices[
                catalog.host->settings.values[STREAM_CONTROLLER_LAYOUT]],
            stream_setting_definitions[STREAM_RESOLUTION].choices[host.settings.values[STREAM_RESOLUTION]],
+           stream_setting_definitions[STREAM_FRAME_RATE].choices[host.settings.values[STREAM_FRAME_RATE]],
            stream_setting_definitions[STREAM_SCALING].choices[host.settings.values[STREAM_SCALING]],
            stream_setting_definitions[STREAM_AUDIO_PERIOD].choices[host.settings.values[STREAM_AUDIO_PERIOD]],
            stream_setting_definitions[STREAM_SESSION_ON_SLEEP].choices[
